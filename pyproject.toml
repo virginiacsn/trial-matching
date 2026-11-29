@@ -1,0 +1,27 @@
+[project]
+name = "trial-matching"
+version = "0.1.0"
+requires-python = "==3.12.2"
+dependencies = [
+    "datasets>=5.2.0",
+    "gradio>=6.32.0",
+    "langchain>=1.5.2",
+    "langchain-core>=1.8.5",
+    "langchain-openai>=1.8.5",
+    "langgraph>=1.2.24",
+    "nltk>=3.10.4",
+    "numpy>=2.5.5",
+    "openai>=3.60.0",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "rank-bm25>=0.2.2",
+    "requests>=2.34.2",
+    "scikit-learn>=1.9.1",
+    "torch>=2.2.2",
+    "transformers>=5.24.1",
+]
+
+[tool.uv]
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
