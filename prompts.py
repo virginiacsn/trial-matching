@@ -113,3 +113,16 @@ Then respond:
 - Use specific and precise language, and avoid using excessive technicisms and jargon.
 """
     return prompt
+
+
+def get_patient_prompt(patient_note: str):
+    prompt = f"""
+You are a helpful assistant and your task is to help search relevant clinical trials for a
+given patient description. Please first summarize the main medical problems of the
+patient, and include a likely diagnosis. Then generate up to 20 unique keywords for 
+searching relevant clinical trials for this patient. The keywords list should be ranked by priority. 
+
+Here is the patient description:
+{patient_note}
+"""
+    return prompt
