@@ -12,7 +12,7 @@ dependencies = [
     "langchain-openai>=1.8.5",
     "langgraph>=1.2.24",
     "nltk>=3.10.4",
-    "numpy>=2.5.5",
+    "numpy<2",
     "openai>=3.60.0",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
@@ -20,7 +20,7 @@ dependencies = [
     "requests>=2.34.2",
     "scikit-learn>=1.9.1",
     "torch>=2.2.2",
-    "transformers>=5.24.1",
+    "transformers==5.0.0",
 ]
 
 [tool.uv]
