@@ -19,6 +19,9 @@ dist/
 .ruff_cache/
 .ipynb_checkpoints/
 
+# Regenerable MedCPT embeddings (binary, ~11 MB per version)
+data/sigir/cache/embeddings/
+
 # Logs (utils/logger.py)
 logs/
 *.log
