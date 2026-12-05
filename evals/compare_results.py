@@ -19,6 +19,8 @@ from pathlib import Path
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
+# --- Loading runs ------------------------------------------------------------
+
 def resolve_path(name):
     """Accept a file name in evals/results (with or without .json), or any full path."""
     path = Path(name)
@@ -53,6 +55,8 @@ def find_runs():
             runs.setdefault(suite, []).append((path, data, cases))
     return runs
 
+
+# --- Printing ----------------------------------------------------------------
 
 def describe(data, path):
     info = [path.name]
@@ -110,6 +114,8 @@ def list_runs(runs):
             passed = sum(c["passed"] for c in cases.values())
             print(f"  {path.name}  {passed}/{len(cases)}")
 
+
+# --- Command line ------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description="Compare eval runs per suite.")

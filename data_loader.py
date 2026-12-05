@@ -11,6 +11,8 @@ from config import CORPUS_PATH, QUERIES_PATH, QRELS_PATH
 SEED = 42
 DEV_FRACTION = 0.31   # ≈ 18 of 58 patients, per docs/plan.md
 
+# --- Trials ------------------------------------------------------------------
+
 class Trial(BaseModel):
     """One clinical trial from the corpus, with cleaned eligibility text."""
     id: str
@@ -54,6 +56,8 @@ def load_trials() -> dict[str, Trial]:
     return trials
             
 
+# --- Patients and relevance labels -------------------------------------------
+
 def load_patients() -> dict[str, str]:              
     """Load patient notes, keyed by patient ID (e.g. 'sigir-20141')."""
     patients = {}
@@ -75,6 +79,8 @@ def load_qrels() -> dict[str, dict[str, int]]:
             qrels[patient][trial] = score
     return dict(qrels)
 
+
+# --- Dev/test split ----------------------------------------------------------
 
 def patient_split() -> tuple[list[str], list[str]]:  
     """Split the labelled patients into (dev, test), stratified by year and reproducible."""

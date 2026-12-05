@@ -17,6 +17,8 @@ collection = chroma_client.get_collection(
 
 
 
+# --- Tool: get_matching_trials -----------------------------------------------
+
 class PatientData(BaseModel):
     age: int | None = Field(None, description="Patient age in years")
     sex: Literal["FEMALE", "MALE"] | None = Field(None, description="Patient sex. Mapping may be needed, ex. Mother -> FEMALE, M -> MALE")
@@ -101,6 +103,8 @@ def get_context(patient: PatientData, collection:chromadb.api.models.Collection,
         )
     return context_data
 
+
+# --- Tool: get_clinical_trial ------------------------------------------------
 
 class TrialData(BaseModel):
     id: str

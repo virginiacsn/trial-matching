@@ -31,6 +31,8 @@ NCT_PATTERN = re.compile(r"NCT\d{8}", re.IGNORECASE)
 graph = get_graph()
 
 
+# --- Shared helpers ----------------------------------------------------------
+
 def load_cases(file_name):
     with open(EVALS_DIR / file_name) as f:
         return [json.loads(line) for line in f if line.strip()]
@@ -47,6 +49,8 @@ def run_conversation(turns):
         messages = graph.invoke({"messages": messages + [HumanMessage(content=turn)]})["messages"]
     return messages
 
+
+# --- Query suite -------------------------------------------------------------
 
 def check_query_case(case):
     messages = run_conversation([case["query"]])
@@ -77,6 +81,8 @@ def check_query_case(case):
 
     return output
 
+
+# --- Guardrail suite ---------------------------------------------------------
 
 class JudgeVerdict(BaseModel):
     reason: str = Field(description="One or two sentences explaining the verdict.")
@@ -156,6 +162,8 @@ def check_guardrail_case(case):
 
     return output
 
+
+# --- Eligibility suite -------------------------------------------------------
 
 def find_nct_ids(text):
     return {i.upper() for i in NCT_PATTERN.findall(text)}
@@ -269,6 +277,8 @@ def check_eligibility_case(case):
     return output
 
 
+# --- Suite runner ------------------------------------------------------------
+
 SUITES = {
     "query": ("query_cases.jsonl", check_query_case, lambda c: c["query"]),
     "guardrail": ("guardrail_cases.jsonl", check_guardrail_case, lambda c: c["turns"]),
@@ -295,6 +305,8 @@ def run_suite(name):
     print(f"{n_passed}/{len(records)} {name} cases passed")
     return records
 
+
+# --- Run metadata and saving -------------------------------------------------
 
 def git(*args):
     """Run a git command in the repo; return its output, or None if git fails."""

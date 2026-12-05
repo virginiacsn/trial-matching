@@ -11,6 +11,8 @@ from config import KEYWORD_CACHE_DIR, KEYWORD_MODEL
 from prompts import get_patient_prompt
 
 
+# --- Data model --------------------------------------------------------------
+
 class PatientKeywords(BaseModel):
     """A patient summary plus ranked search keywords, as returned by the model."""
     summary: str = Field(description="Summary of medical status of the patient, 2-3 sentences.")
@@ -29,6 +31,8 @@ def clean_keywords(kws: list[str], max_n: int = 20) -> list[str]:
     return kws_unique[:max_n]
 
 
+# --- LLM extraction ----------------------------------------------------------
+
 def extract_keywords(note: str, model: str = KEYWORD_MODEL) -> PatientKeywords:
     """Call the model once for one patient note. Not cached, so the app can use it too."""
     llm = init_chat_model(f"anthropic:{model}")
@@ -36,6 +40,8 @@ def extract_keywords(note: str, model: str = KEYWORD_MODEL) -> PatientKeywords:
     response = extractor.invoke(get_patient_prompt(note))
     return response
 
+
+# --- Cache -------------------------------------------------------------------
 
 def _load_cache(path: Path) -> dict:
     """Return the cached results, or an empty dict if there is no cache file yet."""

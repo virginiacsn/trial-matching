@@ -15,12 +15,16 @@ from config import EMBEDDING_CACHE_DIR
 from data_loader import Trial
 
 
+# --- Retriever interface -----------------------------------------------------
+
 class Retriever(Protocol):
     """Anything with a search method: returns trial ids for a query, best first."""
 
     def search(self, query: str, n: int) -> list[str]:
         ...
 
+
+# --- BM25 (lexical search) ---------------------------------------------------
 
 class BM25Retriever:
     """Lexical search: BM25 over each trial's title, diseases and inclusion criteria."""
@@ -41,6 +45,8 @@ class BM25Retriever:
         top_ids = [self.ids[i] for i in top_n]
         return top_ids
 
+
+# --- MedCPT (dense search) ---------------------------------------------------
 
 def get_medcpt_input(tr: Trial) -> list[str]:
     """The [title, body] pair the MedCPT article encoder expects."""
@@ -115,6 +121,8 @@ class MedCPTRetriever:
         top_ids = [self.ids[i] for i in top_n]
         return top_ids
 
+
+# --- Fusion and entry point --------------------------------------------------
 
 def fuse(
     ranked_lists: dict[str, list[list[str]]],
