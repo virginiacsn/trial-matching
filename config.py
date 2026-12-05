@@ -20,6 +20,7 @@ DEMOGRAPHICS_PATH = SIGIR_DIR / "trial_demographics.jsonl"
 
 KEYWORD_CACHE_DIR = SIGIR_DIR / "cache" / "keywords"
 EMBEDDING_CACHE_DIR = SIGIR_DIR / "cache" / "embeddings"
+CRITERIA_CACHE_DIR = SIGIR_DIR / "cache" / "criteria"
 
 load_dotenv(BASE_DIR / ".env")
 

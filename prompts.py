@@ -1,5 +1,5 @@
+SYSTEM_PROMPT_REPLY = "I'm sorry, I cannot help you with that."
 
-SYSTEM_PROMPT_REPLY = "I'm sorry, that's none of your business."
 
 def get_system_prompt() -> str:
     prompt = f"""
@@ -124,5 +124,46 @@ searching relevant clinical trials for this patient. The keywords list should be
 
 Here is the patient description:
 {patient_note}
+"""
+    return prompt
+
+
+def get_criteria_prompt(patient_note: str, kind: str, criteria: str):
+    prompt = f"""
+You are evaluating whether a patient is eligible to enroll in a clinical trial.
+Check whether each {kind} criteria holds against the patient.
+Both the patient description and criteria are given as numbered lists, where each number is its ID.
+
+You should check the {kind} criteria one-by-one, and output a result with the following four
+elements for each criterion:
+
+0. Criterion ID: ID number for the evaluated criterion.
+
+1. Reason: For each {kind} criterion, think step-by-step and generate your
+reasoning process: First, judge whether the criterion is not applicable (not very
+common), where the patient does not meet the premise of the criterion. Then, check if
+the patient note contains direct evidence. If so, judge whether criterion is true or false
+based on the patient note. If there is no direct evidence, try to infer from existing evidence,
+and answer one question: If the criterion is true, is it possible that a good patient note
+will miss such information? If impossible, then you can assume that the criterion is not
+true. Otherwise, there is not enough information. Give your reasoning in 1-2 sentences.
+
+2. Evidence: If there is relevant information, you must generate a list of relevant
+sentence IDs from the patient note. If there is no relevant information, you must generate
+an empty list.
+
+3. Label: Classify this specific {kind} criterion based on the patient description: the label
+must be chosen from {{"true", "false", "not applicable", "unknown"}}. "not applicable" should 
+only be used for criteria that are not applicable to the patient. 
+"unknown" should be used where the patient note does not
+contain sufficient information for making the classification. Try to use "unknown" as little as possible because if the note does not mention a medically
+important fact, you can assume that the fact is not true for the patient. "true"
+denotes that the {kind} criterion is true based on the patient description, while "false" means it is not.
+
+Patient description:
+{patient_note}
+
+Trial {kind} criteria:
+{criteria}
 """
     return prompt
