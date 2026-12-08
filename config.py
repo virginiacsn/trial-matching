@@ -37,13 +37,37 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
 # Models
 MODEL = "claude-haiku-5-5"           # assistant
-KEYWORD_MODEL = "claude-haiku-5-5"
 JUDGE_MODEL = MODEL                    # eval judges use the same model as the assistant
 MAX_CONTEXT_TOKENS = 60000             # conversation history kept before trimming
+KEYWORD_MODEL = "claude-haiku-5-5"
+CRITERIA_MODEL = "claude-haiku-5-5"
+
+def get_llm(model_id: str):
+    """Return a LangChain chat model from an id like "claude-haiku-5-5" or "openai:gpt-4o-mini".
+
+    The prefix names the provider; with no prefix the model is assumed to be Anthropic's.
+    Only hosted API providers are supported (no local models, see docs/eval-plan.md).
+    """
+    from langchain.chat_models import init_chat_model  # imported here so config stays light
+
+    provider, _, name = model_id.rpartition(":")
+    provider = provider or "anthropic"
+    if provider == "anthropic":
+        return init_chat_model(name, model_provider="anthropic")
+    if provider == "openai":
+        # The gateway authenticates with its own header, not the OpenAI api_key
+        return init_chat_model(name, model_provider="openai", base_url=GATEWAY_URL,
+                               api_key="any value", default_headers={"x-api-key": API_GATEWAY_KEY})
+    raise ValueError(f"Unknown provider {provider!r} in model id {model_id!r}: use 'anthropic:' or 'openai:'")
+
 
 # ClinicalTrials.gov
 CTGOV_API_URL = "https://clinicaltrials.gov/api/v2/studies"
 
 # Retrieval and tools
+RETRIEVE_N = 1000      # trials taken from each ranked list before fusion
+RRF_C = 20             # RRF constant c in 1 / (rank + c)
+TOP_K = 10             # trials sent to the criterion stage (provisional, until the K sweep)
+
 DEFAULT_N_RESULTS = 3                  # trials returned when the user doesn't ask for a number
 MAX_LOCATIONS = 10                     # US sites listed per trial by get_clinical_trial

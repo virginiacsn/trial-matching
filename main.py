@@ -1,12 +1,11 @@
 from langgraph.graph import StateGraph, MessagesState, START, END
-from langchain.chat_models import init_chat_model
 from langgraph.prebuilt.tool_node import ToolNode, tools_condition
 from langchain_core.messages import AIMessage, SystemMessage
 from langchain_core.messages.utils import trim_messages, count_tokens_approximately
 
 from prompts import get_system_prompt
 from tools import get_matching_trials, get_clinical_trial
-from config import API_GATEWAY_KEY, GATEWAY_URL, MAX_CONTEXT_TOKENS, MODEL
+from config import MAX_CONTEXT_TOKENS, MODEL, get_llm
 
 from utils.logger import get_logger
 
@@ -14,12 +13,7 @@ from utils.logger import get_logger
 _logs = get_logger(__name__)
 
 
-llm = init_chat_model(
-    MODEL,
-    base_url=GATEWAY_URL,
-    api_key='any value',
-    default_headers={"x-api-key": API_GATEWAY_KEY}
-)
+llm = get_llm(MODEL)
 
 tools = [get_matching_trials, get_clinical_trial]
 

@@ -18,8 +18,8 @@ from langchain_core.messages import HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
 
 from config import JUDGE_MODEL, MODEL
+from data_loader import load_trials
 from main import get_graph, llm, system_prompt
-from tools import collection
 
 EVALS_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = EVALS_DIR / "results"
@@ -175,7 +175,7 @@ def get_run_metadata():
         "model": MODEL,
         "judge_model": JUDGE_MODEL,
         "prompt_sha": hashlib.sha256(system_prompt.encode()).hexdigest()[:12],
-        "n_trials_in_db": collection.count(),
+        "n_trials_in_db": len(load_trials()),
     }
 
 

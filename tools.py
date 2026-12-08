@@ -1,20 +1,10 @@
 from langchain.tools import tool
 
-import chromadb
-from config import CHROMA_PATH, COLLECTION_NAME, CTGOV_API_URL, DEFAULT_N_RESULTS, MAX_LOCATIONS
-from embedding import embedding_function
+from config import CTGOV_API_URL, DEFAULT_N_RESULTS, MAX_LOCATIONS
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
 
 import requests
-
-chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
-
-collection = chroma_client.get_collection(
-    name=COLLECTION_NAME,
-    embedding_function=embedding_function
-)
-
 
 
 # --- Tool: get_matching_trials -----------------------------------------------
@@ -51,57 +41,9 @@ def get_matching_trials(patient: PatientData, n_results: int = DEFAULT_N_RESULTS
         An empty list if no trial matches the age and sex filters.
     """
 
-    context_data = get_context(patient, collection, n_results)
-    matching_trials = []
-    if not context_data:
-        return matching_trials
-    for item in context_data:
-        trial = ClinicalTrial(
-            id=item.get('id', 'N/A'),
-            title=item.get('title', 'N/A'),
-            condition=item.get('condition', 'N/A'),
-            inclusion=item.get('inclusion', 'N/A'),
-            exclusion=item.get('exclusion', 'N/A'),
-        )
-        matching_trials.append(trial)
-    return matching_trials
-
-
-def get_context_data(query: str, collection: chromadb.api.models.Collection, n_results: int,
-                     where: dict = None):
-    kwargs = dict(query_texts=[query], n_results=n_results)
-    if where:
-        kwargs['where'] = where
-    results = collection.query(**kwargs)
-    context_data = []
-    for idx in range(len(results['ids'][0])):
-        details = dict(results['metadatas'][0][idx])
-        details['id'] = results['ids'][0][idx]
-        context_data.append(details)
-    return context_data
-
-
-def get_context(patient: PatientData, collection:chromadb.api.models.Collection, n_results: int):
-    metadata_filter = []
-    if patient.age is not None:
-        metadata_filter.append({"min_age": {"$lte": patient.age}})
-        metadata_filter.append({"max_age": {"$gte": patient.age}})
-    if patient.sex is not None:
-        metadata_filter.append({"sex": {"$in": [patient.sex, "ALL"]}})
-
-    where = None
-    if len(metadata_filter) == 1:
-        where = metadata_filter[0]
-    elif len(metadata_filter) > 1:
-        where = {"$and": metadata_filter}
-
-    context_data = get_context_data(
-        patient.clinical_info, 
-        collection, 
-        n_results, 
-        where=where
-        )
-    return context_data
+    # Stopgap: the Chroma search is gone and the SIGIR pipeline isn't wired in yet (plan.md B1).
+    # Raising makes ToolNode return the error to the agent, instead of a silent empty result.
+    raise NotImplementedError("Trial matching is being moved to the SIGIR pipeline (plan.md B1).")
 
 
 # --- Tool: get_clinical_trial ------------------------------------------------
@@ -144,7 +86,6 @@ def get_clinical_trial(trial_id: str) -> Optional[TrialData]:
     r = requests.get(
         CTGOV_API_URL,
         params={
-            "query.locn": "United States",
             "filter.ids": trial_id,
             "fields": "NCTId,BriefTitle,StatusModule,DesignModule,ArmsInterventionsModule,"
                       "OutcomesModule,SponsorCollaboratorsModule,LocationCity,LocationState,LocationCountry",

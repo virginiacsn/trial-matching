@@ -4,10 +4,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from langchain.chat_models import init_chat_model
 from pydantic import BaseModel, Field, field_validator
 
-from config import KEYWORD_CACHE_DIR, KEYWORD_MODEL
+from config import KEYWORD_CACHE_DIR, KEYWORD_MODEL, get_llm
 from prompts import get_patient_prompt
 
 
@@ -35,7 +34,7 @@ def clean_keywords(kws: list[str], max_n: int = 20) -> list[str]:
 
 def extract_keywords(note: str, model: str = KEYWORD_MODEL) -> PatientKeywords:
     """Call the model once for one patient note. Not cached, so the app can use it too."""
-    llm = init_chat_model(f"anthropic:{model}")
+    llm = get_llm(model)
     extractor = llm.with_structured_output(PatientKeywords)
     response = extractor.invoke(get_patient_prompt(note))
     return response

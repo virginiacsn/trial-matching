@@ -11,7 +11,7 @@ from nltk.tokenize import word_tokenize
 from rank_bm25 import BM25Okapi
 from transformers import AutoModel, AutoTokenizer
 
-from config import EMBEDDING_CACHE_DIR
+from config import EMBEDDING_CACHE_DIR, RRF_C, RETRIEVE_N, TOP_K
 from data_loader import Trial
 
 
@@ -126,7 +126,7 @@ class MedCPTRetriever:
 
 def fuse(
     ranked_lists: dict[str, list[list[str]]],
-    c: int = 20,
+    c: int = RRF_C,
     keyword_weight=lambda i: 1 / (i + 1),
 ) -> list[tuple[str, float]]:
     """Weighted reciprocal rank fusion over all retrievers and keywords, best trial first."""
@@ -140,7 +140,7 @@ def fuse(
 
 
 def retrieve(
-    keywords: list[str], retrievers: list[Retriever], n: int = 1000, k: int = 10
+    keywords: list[str], retrievers: list[Retriever], n: int = RETRIEVE_N, k: int = TOP_K, c: int = RRF_C
 ) -> list[tuple[str, float]]:
     """Search every keyword with every retriever, fuse the rankings, and keep the top k."""
     ranked_lists = {}
@@ -148,4 +148,4 @@ def retrieve(
         name = type(ret).__name__
         ranked_lists[name] = [ret.search(kw, n) for kw in keywords]
 
-    return fuse(ranked_lists)[:k]
+    return fuse(ranked_lists, c)[:k]
