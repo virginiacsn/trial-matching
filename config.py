@@ -70,4 +70,4 @@ RRF_C = 20             # RRF constant c in 1 / (rank + c)
 TOP_K = 10             # trials sent to the criterion stage (provisional, until the K sweep)
 
 DEFAULT_N_RESULTS = 3                  # trials returned when the user doesn't ask for a number
-MAX_LOCATIONS = 10                     # US sites listed per trial by get_clinical_trial
+MAX_SITES = 20                         # sites listed per trial by get_clinical_trial

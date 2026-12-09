@@ -1,18 +1,13 @@
 from langchain.tools import tool
 
-from config import CTGOV_API_URL, DEFAULT_N_RESULTS, MAX_LOCATIONS
+from config import CTGOV_API_URL, DEFAULT_N_RESULTS, MAX_SITES
 from pydantic import BaseModel, Field
-from typing import Literal, Optional
+from typing import Optional
 
 import requests
 
 
 # --- Tool: get_matching_trials -----------------------------------------------
-
-class PatientData(BaseModel):
-    age: int | None = Field(None, description="Patient age in years")
-    sex: Literal["FEMALE", "MALE"] | None = Field(None, description="Patient sex. Mapping may be needed, ex. Mother -> FEMALE, M -> MALE")
-    clinical_info: str = Field(description="Clinical information")
 
 class ClinicalTrial(BaseModel):
     id: str
@@ -23,22 +18,24 @@ class ClinicalTrial(BaseModel):
 
 
 @tool(parse_docstring=True)
-def get_matching_trials(patient: PatientData, n_results: int = DEFAULT_N_RESULTS) -> list[ClinicalTrial]:
+def get_matching_trials(patient_description: str, n_results: int = DEFAULT_N_RESULTS) -> list[ClinicalTrial]:
     """Search for clinical trials a patient could be eligible for.
 
     Use this when the user describes a patient (a clinical note, a description, or a
-    patient or caregiver describing themselves or a relative). The database only contains
-    recruiting interventional cancer trials in the United States. Trials are pre-filtered
-    by age and sex, then ranked by similarity to the clinical information, so every result
-    still needs its inclusion and exclusion criteria checked against the patient.
+    patient or caregiver describing themselves or a relative). The database is a fixed
+    benchmark collection of about 3,600 trials for any condition, registered before about
+    2016: most are no longer recruiting, and it has no locations. Age and sex are read from
+    the description and used to drop trials the patient is outside of; if either is not
+    given, trials are not filtered on it.
 
     Args:
-        patient: Patient age, sex and clinical information extracted from the user's message.
+        patient_description: Everything known about the patient, in plain text: age, sex,
+            conditions, findings, treatments, and details from earlier turns of the conversation.
         n_results: Number of trials to retrieve.
 
     Returns:
         Trials with id, title, conditions, inclusion and exclusion criteria.
-        An empty list if no trial matches the age and sex filters.
+        An empty list if no trial matches.
     """
 
     # Stopgap: the Chroma search is gone and the SIGIR pipeline isn't wired in yet (plan.md B1).
@@ -53,9 +50,9 @@ class TrialData(BaseModel):
     title: str
     sponsor: Optional[str] = None
     status: Optional[str] = None
-    locations: list[str] = []       
-    n_us_locations: int = 0          
-    other_countries: list[str] = []   
+    sites: list[str] = []
+    n_sites: int = 0
+    countries: dict[str, int] = {}
     phases: list[str] = []
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -68,19 +65,21 @@ class TrialData(BaseModel):
 
 @tool(parse_docstring=True)
 def get_clinical_trial(trial_id: str) -> Optional[TrialData]:
-    """Get the full details of one clinical trial from ClinicalTrials.gov.
+    """Get the full details of one clinical trial from ClinicalTrials.gov, as listed there today.
 
     Use this when the user gives an NCT number or asks for more about a trial shown
     earlier in the conversation (e.g. "tell me more about the second one"); take the id
     from the earlier results in that case.
 
     Args:
-        trial_id: ClinicalTrials.gov id: "NCT" followed by 8 digits (e.g. "NCT05534438").
+        trial_id: ClinicalTrials.gov id: "NCT" followed by 8 digits (e.g. "NCT00995306").
 
     Returns:
-        Sponsor, status, phase, up to 10 US sites (with the total US site count and other
-        countries with sites), dates, design, enrollment, arm groups, interventions
-        and primary outcomes. None if no trial with that id has a site in the United States.
+        Sponsor, current status, phase, countries with their number of sites, up to 20
+        sites ("Facility, City, State, Country") with the total number of sites, dates, design,
+        enrollment, arm groups, interventions and primary outcomes. The status is the trial's current status on ClinicalTrials.gov,
+        which may differ from when the trial was added to the database. None if no trial
+        with that id exists.
     """
 
     r = requests.get(
@@ -88,7 +87,7 @@ def get_clinical_trial(trial_id: str) -> Optional[TrialData]:
         params={
             "filter.ids": trial_id,
             "fields": "NCTId,BriefTitle,StatusModule,DesignModule,ArmsInterventionsModule,"
-                      "OutcomesModule,SponsorCollaboratorsModule,LocationCity,LocationState,LocationCountry",
+                      "OutcomesModule,SponsorCollaboratorsModule,LocationFacility,LocationCity,LocationState,LocationCountry",
         },
     ).json()
 
@@ -100,22 +99,28 @@ def get_clinical_trial(trial_id: str) -> Optional[TrialData]:
 
 
 
-def parse_locations(locs: list[dict]) -> tuple[list[str], int, list[str]]:
-    """Split trial sites into US sites ("City, State", capped at MAX_LOCATIONS),
-    the total number of US sites, and the other countries with sites."""
-    us_sites = set()
-    other_countries = set()
+def parse_locations(locs: list[dict]) -> tuple[list[str], int, dict[str, int]]:
+    """Summarize trial sites.
+
+    Returns the sites as "Facility, City, State, Country" (missing parts omitted,
+    duplicates merged, capped at MAX_SITES), the total number of unique sites, and each
+    country's number of unique sites, most sites first.
+    """
+    sites = set()
+    countries = {}
     for loc in locs:
         country = loc.get("country")
-        city = loc.get("city")
-        if country == "United States":
-            if city:
-                state = loc.get("state")
-                us_sites.add(f"{city}, {state}" if state else city)
-        elif country:
-            other_countries.add(country)
-    us_sites = sorted(us_sites)
-    return us_sites[:MAX_LOCATIONS], len(us_sites), sorted(other_countries)
+        if not country:
+            continue
+        parts = [loc.get("facility"), loc.get("city"), loc.get("state"), country]
+        site = ", ".join(part for part in parts if part)
+        if site in sites:
+            continue
+        sites.add(site)
+        countries[country] = countries.get(country, 0) + 1
+    n_sites = len(sites)
+    countries = dict(sorted(countries.items(), key=lambda item: (-item[1], item[0])))
+    return sorted(sites)[:MAX_SITES], n_sites, countries
 
 
 def parse_trial(trial: dict) -> TrialData:
@@ -127,16 +132,16 @@ def parse_trial(trial: dict) -> TrialData:
     outcomes = p.get("outcomesModule", {})
     sponsor = p.get("sponsorCollaboratorsModule", {})
     locs = p.get("contactsLocationsModule", {}).get("locations", [])
-    us_locations, n_us_locations, other_countries = parse_locations(locs)
+    sites, n_sites, countries = parse_locations(locs)
 
     trial_data = TrialData(
         id=ident["nctId"],
         title=ident["briefTitle"],
         sponsor=sponsor.get("leadSponsor", {}).get("name"),
         status=status.get("overallStatus"),
-        locations=us_locations,
-        n_us_locations=n_us_locations,
-        other_countries=other_countries,
+        sites=sites,
+        n_sites=n_sites,
+        countries=countries,
         phases=design.get("phases", []),
         start_date=status.get("startDateStruct", {}).get("date"),
         end_date=status.get("completionDateStruct", {}).get("date"),
