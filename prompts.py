@@ -117,12 +117,18 @@ Then respond:
 
 def get_patient_prompt(patient_note: str):
     prompt = f"""
-You are a helpful assistant and your task is to help search relevant clinical trials for a
-given patient description. Please first summarize the main medical problems of the
-patient, and include a likely diagnosis. Then generate up to 20 unique keywords for 
-searching relevant clinical trials for this patient. The keywords list should be ranked by priority. 
+Your task is to help search relevant clinical trials for a
+given patient description. For this, first create a summary of the main
+medical issues of the patient in 2-3 sentences, including a likely diagnosis. Include the word "likely" if the diagnosis was inferred. 
+Do not add anything that is not based on or inferred from the patient description. 
+Then, generate up to 20 unique keywords that will be later used to find relevant clinical trials for this patient.
+The keywords should be ordered by relevance: The first keyword would be most useful to find relevant clinical trials, being the main medical condition or likely diagnosis.
+Do not add generic terms such as "patient" or "history" to the list of keywords. 
+Keywords should not be a sentence, but a single word or group of words that refer to a medical condition, treatment, procedure, biomarker, etc.
+Use clinical terms instead of lay terms to refer to a medical condition.
+Use the word "likely" only in the summary, never in the keywords.
 
-Here is the patient description:
+Patient description:
 {patient_note}
 """
     return prompt
