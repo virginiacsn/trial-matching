@@ -22,6 +22,9 @@ dist/
 # Regenerable MedCPT embeddings (binary, ~11 MB per version)
 data/sigir/cache/embeddings/
 
+# LLM criterion answers (paid to regenerate; local only for now)
+data/sigir/cache/criteria/
+
 # Logs (utils/logger.py)
 logs/
 *.log
