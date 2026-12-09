@@ -4,8 +4,8 @@ from data_loader import Trial
 from eligibility import (
     CriteriaResult,
     CriterionResult,
-    match_trial,
     TrialScore,
+    match_trial,
     match_trials,
     rank_trials,
     score_trial,
@@ -43,6 +43,33 @@ def test_split_keeps_single_newlines_inside_a_criterion():
     ]
 
 
+def test_split_puts_header_in_front_of_each_criterion_under_it():
+    text = "DISEASE CHARACTERISTICS:\n\nAsthma\n\nFEV1 < 80%\n\nAllowed:\n\nInhaled steroids"
+    assert split_criteria(text) == [
+        "DISEASE CHARACTERISTICS: Asthma",
+        "DISEASE CHARACTERISTICS: FEV1 < 80%",
+        "Allowed: Inhaled steroids",
+    ]
+
+
+def test_split_joins_consecutive_headers():
+    text = "PATIENT CHARACTERISTICS:\n\nRenal:\n\nCreatinine < 2\n\nHepatic:\n\nBilirubin normal"
+    assert split_criteria(text) == [
+        "PATIENT CHARACTERISTICS: Renal: Creatinine < 2",
+        "Hepatic: Bilirubin normal",
+    ]
+
+
+def test_split_drops_placeholders_and_trailing_header():
+    text = "Not specified\n\nNone.\n\nAge > 18\n\n-\n\nPRIOR CONCURRENT THERAPY:"
+    assert split_criteria(text) == ["Age > 18"]
+
+
+def test_split_long_line_ending_with_colon_is_a_criterion():
+    long = "Patients must have received at least two prior lines of chemotherapy, including:"
+    assert split_criteria(long + "\n\nAge > 18") == [long, "Age > 18"]
+
+
 def test_split_drops_empty_chunks():
     assert split_criteria("A\n\n\n\n  \n\nB") == ["A", "B"]
 
@@ -64,6 +91,15 @@ def test_inclusion_false_is_ineligible():
 
 def test_exclusion_true_is_ineligible():
     assert score_trial(results("true"), results("false", "true")) == ("ineligible", 0)
+
+
+def test_no_inclusion_criteria_is_eligible_with_score_0():
+    assert score_trial([], []) == ("eligible", 0.0)
+    assert score_trial([], results("false")) == ("eligible", 0.0)
+
+
+def test_no_inclusion_criteria_still_excluded_by_exclusion():
+    assert score_trial([], results("true")) == ("ineligible", 0.0)
 
 
 def test_exclusion_false_stays_eligible():

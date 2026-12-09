@@ -148,8 +148,14 @@ Patient description:
 def get_criteria_prompt(patient_note: str, kind: str, criteria: str):
     prompt = f"""
 You are evaluating whether a patient is eligible to enroll in a clinical trial.
-Check whether each {kind} criteria holds against the patient.
+Clinical trials have inclusion criteria, which a patient must meet to enroll, and exclusion
+criteria, which rule a patient out.
+You have to check whether each of this trial's {kind} criteria holds for the patient.
 Both the patient description and criteria are given as numbered lists, where each number is its ID.
+
+For inclusion criteria, "true" means the patient meets the criterion. For exclusion criteria,
+"true" means the patient has the excluding condition and would be excluded; "false" means the
+patient does not have it.
 
 You should check the {kind} criteria one-by-one, and output a result with the following four
 elements for each criterion:
@@ -159,23 +165,26 @@ elements for each criterion:
 1. Reason: For each {kind} criterion, think step-by-step and generate your
 reasoning process: First, judge whether the criterion is not applicable (not very
 common), where the patient does not meet the premise of the criterion. Then, check if
-the patient note contains direct evidence. If so, judge whether criterion is true or false
-based on the patient note. If there is no direct evidence, try to infer from existing evidence,
-and answer one question: If the criterion is true, is it possible that a good patient note
-will miss such information? If impossible, then you can assume that the criterion is not
-true. Otherwise, there is not enough information. Give your reasoning in 1-2 sentences.
+the patient note contains direct evidence. If so, judge whether the criterion is true or false
+based on the patient note. If there is no direct evidence, judge whether the criterion can be
+clearly inferred from what the note does say (for example, a patient described as a man is not
+pregnant). If it cannot, the note does not contain enough information. Give your reasoning in
+1-2 sentences.
 
 2. Evidence: If there is relevant information, you must generate a list of relevant
 sentence IDs from the patient note. If there is no relevant information, you must generate
 an empty list.
 
 3. Label: Classify this specific {kind} criterion based on the patient description: the label
-must be chosen from {{"true", "false", "not applicable", "unknown"}}. "not applicable" should 
-only be used for criteria that are not applicable to the patient. 
-"unknown" should be used where the patient note does not
-contain sufficient information for making the classification. Try to use "unknown" as little as possible because if the note does not mention a medically
-important fact, you can assume that the fact is not true for the patient. "true"
-denotes that the {kind} criterion is true based on the patient description, while "false" means it is not.
+must be chosen from {{"true", "false", "not applicable", "unknown"}}.
+"not applicable" should only be used for criteria whose premise does not apply to the patient
+(for example, a criterion about pregnancy for a male patient, or about the response to a
+treatment the patient has not received).
+"unknown" should be used when the patient note does not mention the fact and it cannot be
+clearly inferred from what the note says. Do not assume a fact is false because the note does
+not mention it.
+"true" denotes that the {kind} criterion is true based on the patient description, while
+"false" means it is not.
 
 Patient description:
 {patient_note}

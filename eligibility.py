@@ -4,6 +4,7 @@ import collections
 import hashlib
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Literal
 
 from nltk import sent_tokenize
@@ -24,7 +25,7 @@ CriterionLabel = Literal["true", "false", "unknown", "not applicable"]
 class CriterionResult(BaseModel):
     """The model's verdict on one criterion. Field order matters: the model writes reason before label."""
     criterion_id: int
-    reason: str  # 1-2 lines; written before the label
+    reason: str  # 1-2 sentences; written before the label
     evidence: list[int]  # patient sentence ids
     label: CriterionLabel
 
@@ -43,9 +44,38 @@ class TrialScore(BaseModel):
 
 # --- Text preparation --------------------------------------------------------
 
+# Chunks that are not criteria: placeholders and bare section titles
+NON_CRITERIA = {"-", "none", "not specified", "no eligibility criteria", "other",
+                "inclusion criteria", "exclusion criteria"}
+HEADER_MAX_LENGTH = 80
+
+
+def is_header(chunk: str) -> bool:
+    """A section header such as "PATIENT CHARACTERISTICS:" or "Allowed:": short, ends with ":"."""
+    return chunk.endswith(":") and len(chunk) < HEADER_MAX_LENGTH and "\n" not in chunk
+
+
 def split_criteria(criteria: str) -> list[str]:
-    """Split criteria text on blank lines (headers are already stripped by data_loader)."""
-    return [c.strip() for c in criteria.split("\n\n") if c.strip()]
+    """Split criteria text into criteria on blank lines.
+
+    Section headers are not criteria, so the model can't label them: each header is put in
+    front of every criterion under it, as context ("Allowed: concurrent radiotherapy").
+    Consecutive headers are joined ("PATIENT CHARACTERISTICS: Renal: ..."); a header after a
+    criterion starts a new section. Placeholders ("Not specified", "None") are dropped.
+    """
+    result = []
+    headers: list[str] = []
+    previous_was_header = False
+    for chunk in (c.strip() for c in criteria.split("\n\n")):
+        if not chunk or chunk.rstrip(".:").strip().lower() in NON_CRITERIA:
+            continue
+        if is_header(chunk):
+            headers = headers + [chunk] if previous_was_header else [chunk]
+            previous_was_header = True
+            continue
+        previous_was_header = False
+        result.append(" ".join([*headers, chunk]))
+    return result
 
 
 def split_note(note: str) -> list[str]:
@@ -88,6 +118,22 @@ def validate_results(
     return errors
 
 
+def build_criteria_prompt(
+    note: list[str], criteria: list[str], kind: Literal["inclusion", "exclusion"]
+) -> str:
+    """The prompt for one call: numbered note sentences, the kind, and numbered criteria."""
+    return get_criteria_prompt(format_lines(note), kind, format_lines(criteria))
+
+
+def cache_path(prompt: str, cache_model: str) -> Path:
+    """Where the answer to this prompt is cached for this model.
+
+    The prompt holds the note, criteria, kind and template, so any change to them is a new key.
+    """
+    prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
+    return CRITERIA_CACHE_DIR / cache_model / f"{prompt_sha}.json"
+
+
 def evaluate_criteria(
     note: list[str],
     criteria: list[str],
@@ -99,15 +145,8 @@ def evaluate_criteria(
 
     With cache_model set, results are cached per model, keyed by a hash of the full prompt.
     """
-    note_str = format_lines(note)
-    criteria_str = format_lines(criteria)
-
-    prompt = get_criteria_prompt(note_str, kind, criteria_str)
-
-    # The prompt holds the note, criteria, kind and template, so any change to them is a new key.
-    prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
-
-    path = CRITERIA_CACHE_DIR / cache_model / f"{prompt_sha}.json" if cache_model else None
+    prompt = build_criteria_prompt(note, criteria, kind)
+    path = cache_path(prompt, cache_model) if cache_model else None
     if path and path.exists():
         return CriteriaResult.model_validate_json(path.read_text()).results  # cache hit
 
@@ -148,14 +187,16 @@ def score_trial(
 
     Ineligible if any inclusion criterion is false or any exclusion criterion is true.
     Otherwise the score is the share of applicable inclusion criteria that are true,
-    minus 0.05 per unknown.
+    minus 0.05 per unknown. A trial with no inclusion criteria is eligible with score 0:
+    nothing is required, but nothing matched either.
     """
-    decision = "ineligible"
+    decision = "eligible"
     score = 0.0
     if inc:
         il = [i.label for i in inc]
-        if "false" not in il:
-            decision = "eligible"
+        if "false" in il:
+            decision = "ineligible"
+        else:
             applicable = len(il) - il.count("not applicable")
             share = il.count("true") / applicable if applicable else 0.0
             score = share - 0.05 * il.count("unknown")
@@ -205,6 +246,37 @@ def match_trial(note: str, trial: Trial, llm, cache_model: str | None = None) ->
 
     decision, score = score_trial(inc_eval, exc_eval)
     return TrialScore(trial_id=trial.id, decision=decision, score=score)
+
+
+def estimate_calls(note: str, trial: Trial, cache_model: str | None) -> int:
+    """Upper bound on the LLM calls match_trial would make for this pair, given the cache.
+
+    Counts the inclusion call and the exclusion call that aren't cached. If the inclusion
+    answer is cached, it is read to see whether the exclusion call would be skipped. Retries
+    of invalid outputs are not counted.
+    """
+    inclusion = split_criteria(trial.inclusion)
+    exclusion = split_criteria(trial.exclusion)
+    note_sentences = split_note(note)
+
+    def cached(criteria, kind) -> Path | None:
+        if not cache_model:
+            return None
+        path = cache_path(build_criteria_prompt(note_sentences, criteria, kind), cache_model)
+        return path if path.exists() else None
+
+    calls = 0
+    if inclusion:
+        inc_path = cached(inclusion, "inclusion")
+        if inc_path is None:
+            calls += 1
+        else:
+            inc_eval = CriteriaResult.model_validate_json(inc_path.read_text()).results
+            if any(r.label == "false" for r in inc_eval):
+                return calls  # exclusion call skipped
+    if exclusion and cached(exclusion, "exclusion") is None:
+        calls += 1
+    return calls
 
 
 def match_trials(
