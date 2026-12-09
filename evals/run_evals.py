@@ -18,6 +18,7 @@ from config import JUDGE_MODEL, MODEL
 from data_loader import load_trials
 from evals.common import get_run_metadata, save_results
 from main import get_graph, llm, system_prompt
+from utils.logger import setup_logging
 
 EVALS_DIR = Path(__file__).resolve().parent
 NCT_PATTERN = re.compile(r"NCT\d{8}", re.IGNORECASE)
@@ -156,6 +157,7 @@ if __name__ == "__main__":
     if unknown:
         sys.exit(f"Unknown suite(s): {', '.join(unknown)}. Choose from: {', '.join(SUITES)}")
 
+    setup_logging()
     records = [r for name in suite_names for r in run_suite(name)]
     summary = {
         name: {"passed": sum(r["passed"] for r in records if r["suite"] == name),

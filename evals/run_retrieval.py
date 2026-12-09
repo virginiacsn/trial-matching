@@ -21,6 +21,7 @@ from data_loader import (filter_by_demographics, load_demographics, load_patient
                          load_trials, patient_split)
 from evals.common import get_run_metadata, save_results
 from evals.metrics import k_for_recall, mean_over_patients, recall_at_k
+from utils.logger import setup_logging
 
 RECALL_KS = [10, 20, 50, 100, 200, 500]
 
@@ -204,6 +205,7 @@ if __name__ == "__main__":
     if unknown:
         parser.error(f"unknown retriever(s): {', '.join(sorted(unknown))}")
 
+    setup_logging()
     results = run(args.split, names, args.n, args.c, args.query, args.keyword_model,
                   args.filter_demographics)
     print_summary(results)
