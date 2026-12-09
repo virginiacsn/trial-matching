@@ -5,6 +5,7 @@ logging.getLogger(__name__) writes to logs/YYYY-MM-DD.log, with no logger passed
 """
 
 import logging
+import os
 import sys
 from datetime import date
 
@@ -14,6 +15,9 @@ FILE_FORMAT = "%(asctime)s %(levelname)s %(name)s:%(lineno)d %(message)s"
 CONSOLE_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 # Libraries that log every HTTP request at INFO
 NOISY_LOGGERS = ("httpx", "httpcore", "urllib3", "anthropic", "openai")
+# huggingface_hub warns on every model load without an HF_TOKEN (models load from the local
+# cache anyway). It resets its own logger level when imported, from HF_HUB_VERBOSITY.
+HF_HUB_VERBOSITY = "error"
 
 _configured = False
 
@@ -41,6 +45,8 @@ def setup_logging(log_dir=LOG_DIR, level=LOG_LEVEL) -> None:
     root.addHandler(console_handler)
     for name in NOISY_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
+    os.environ.setdefault("HF_HUB_VERBOSITY", HF_HUB_VERBOSITY)
+    logging.getLogger("huggingface_hub").setLevel(HF_HUB_VERBOSITY.upper())  # if already imported
 
     sys.excepthook = _log_uncaught
     logging.getLogger(__name__).info("Run: %s", get_command())

@@ -16,8 +16,8 @@ PACKAGE_DIR = EVALS_DIR.parent
 # Same as config.LOG_DIR, without importing config (no project imports here)
 LOG_DIR = PACKAGE_DIR / "logs"
 RUN_JOURNAL = LOG_DIR / "runs.jsonl"
-# Per-patient and per-case details stay in the results file, out of the journal
-DETAIL_KEYS = {"per_patient", "cases"}
+# The journal is a quick view of what ran; settings and metrics stay in the results file
+JOURNAL_KEYS = ("git_commit", "git_dirty", "split", "query")
 
 
 # --- Run metadata and saving -------------------------------------------------
@@ -65,17 +65,19 @@ def get_command() -> str:
 
 
 def log_run(results: dict, results_path: Path, journal: Path | None = None) -> dict:
-    """Append one line to logs/runs.jsonl: the command, the results file, settings and metrics.
+    """Append one line to logs/runs.jsonl: time, command, results file, commit, split and query.
 
-    Everything in results is kept except the per-patient and per-case details (DETAIL_KEYS),
-    which are in the results file. Returns the entry written.
+    Only the JOURNAL_KEYS present in results are copied (the app suites have no split or
+    query); everything else is in the results file. Returns the entry written.
     """
     journal = journal or RUN_JOURNAL
+    if results_path.is_relative_to(PACKAGE_DIR):
+        results_path = results_path.relative_to(PACKAGE_DIR)
     entry = {
         "time": datetime.now().isoformat(timespec="seconds"),
         "command": get_command(),
         "results_file": str(results_path),
-        **{key: value for key, value in results.items() if key not in DETAIL_KEYS},
+        **{key: results[key] for key in JOURNAL_KEYS if key in results},
     }
     journal.parent.mkdir(parents=True, exist_ok=True)
     with open(journal, "a") as f:
