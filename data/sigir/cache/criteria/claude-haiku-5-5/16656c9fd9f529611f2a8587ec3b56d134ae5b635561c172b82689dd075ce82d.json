@@ -1,0 +1,1 @@
+{"results":[{"criterion_id":0,"reason":"The patient is a 46-year-old woman, so she meets the age requirement of 18 or older.","evidence":[0],"label":"true"},{"criterion_id":1,"reason":"The patient note describes her symptoms and examination but does not mention her citizenship or nationality. Nothing in the note allows this to be inferred.","evidence":[],"label":"unknown"}]}

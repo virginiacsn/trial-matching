@@ -1,0 +1,1 @@
+{"results":[{"criterion_id":0,"reason":"The patient has multiple skin lesions on the neck and is seen by a dermatologist, but the note does not mention a biopsy being performed or planned. Biopsy cannot be inferred from the description, so the criterion is not confirmed.","evidence":[0,1],"label":"unknown"}]}

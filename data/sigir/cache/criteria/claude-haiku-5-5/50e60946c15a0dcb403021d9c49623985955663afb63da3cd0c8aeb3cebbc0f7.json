@@ -1,0 +1,1 @@
+{"results":[{"criterion_id":0,"reason":"The patient is a 31-year-old male, which satisfies the age requirement of 18 years and older.","evidence":[0],"label":"true"},{"criterion_id":1,"reason":"The patient has right-sided chest pain aggravated by coughing, which is consistent with pleuritic (respiratory-related) thoracic pain.","evidence":[2],"label":"true"}]}

@@ -1,0 +1,1 @@
+{"results":[{"criterion_id":0,"reason":"The patient is a 15-year-old, which is below the required age range of 18 to 60 years.","evidence":[0],"label":"false"},{"criterion_id":1,"reason":"The diagnosis was made by abdominal ultrasound showing an edematous appendix, not by CT scan. No CT scan is mentioned, so the criterion cannot be confirmed.","evidence":[5],"label":"unknown"}]}

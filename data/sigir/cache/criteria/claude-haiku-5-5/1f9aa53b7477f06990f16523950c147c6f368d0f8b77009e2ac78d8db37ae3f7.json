@@ -1,0 +1,1 @@
+{"results":[{"criterion_id":0,"reason":"The patient has symptoms and signs suggestive of hyperthyroidism (weight loss, sweating, tachycardia, exophthalmia, hyperreflexia), but the note does not mention a diagnosis of Graves disease, any antithyroid drug treatment, or remission. Remission after ATD therapy cannot be inferred from the note.","evidence":[0,1,2],"label":"unknown"}]}
