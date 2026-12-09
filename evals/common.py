@@ -1,4 +1,4 @@
-"""Helpers shared by every eval runner: run metadata and saving results.
+"""Helpers shared by every eval runner: run metadata, saving results and the run journal.
 
 Kept free of project imports, so the Track A runners can use it without loading the agent.
 Each runner adds its own metadata (models, prompt, retrieval config) to the base.
@@ -6,12 +6,18 @@ Each runner adds its own metadata (models, prompt, retrieval config) to the base
 
 import json
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
 EVALS_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = EVALS_DIR / "results"
 PACKAGE_DIR = EVALS_DIR.parent
+# Same as config.LOG_DIR, without importing config (no project imports here)
+LOG_DIR = PACKAGE_DIR / "logs"
+RUN_JOURNAL = LOG_DIR / "runs.jsonl"
+# Per-patient and per-case details stay in the results file, out of the journal
+DETAIL_KEYS = {"per_patient", "cases"}
 
 
 # --- Run metadata and saving -------------------------------------------------
@@ -36,8 +42,8 @@ def get_run_metadata() -> dict:
     }
 
 
-def save_results(results: dict, prefix: str = "eval"):
-    """Save a run to evals/results/<prefix>_<date>_<time>.json.
+def save_results(results: dict, prefix: str = "eval") -> Path:
+    """Save a run to evals/results/<prefix>_<date>_<time>.json and add it to the run journal.
 
     The app suites use "eval" (read by compare_results.py); Track A runners pass their own prefix.
     """
@@ -46,3 +52,32 @@ def save_results(results: dict, prefix: str = "eval"):
     with open(path, "w") as f:
         json.dump(results, f, indent=2, default=str)
     print(f"\nResults saved to {path}")
+    log_run(results, path)
+    return path
+
+
+def get_command() -> str:
+    """The command line of this run, with the script path relative to the repo when possible."""
+    script = Path(sys.argv[0]).resolve()
+    if script.is_relative_to(PACKAGE_DIR):
+        script = script.relative_to(PACKAGE_DIR)
+    return " ".join(["python", str(script), *sys.argv[1:]])
+
+
+def log_run(results: dict, results_path: Path, journal: Path | None = None) -> dict:
+    """Append one line to logs/runs.jsonl: the command, the results file, settings and metrics.
+
+    Everything in results is kept except the per-patient and per-case details (DETAIL_KEYS),
+    which are in the results file. Returns the entry written.
+    """
+    journal = journal or RUN_JOURNAL
+    entry = {
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "command": get_command(),
+        "results_file": str(results_path),
+        **{key: value for key, value in results.items() if key not in DETAIL_KEYS},
+    }
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    with open(journal, "a") as f:
+        f.write(json.dumps(entry, default=str) + "\n")
+    return entry

@@ -32,8 +32,8 @@ API_GATEWAY_KEY = os.getenv("API_GATEWAY_KEY")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 
 # Logging (utils/logger.py)
-LOG_DIR = os.getenv("LOG_DIR", str(BASE_DIR / "logs"))
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+LOG_DIR = BASE_DIR / "logs"
+LOG_LEVEL = "INFO"
 
 # Models
 MODEL = "claude-haiku-5-5"           # assistant
