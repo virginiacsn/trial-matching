@@ -1,10 +1,12 @@
 import pytest
+from pydantic import ValidationError
 
 from data_loader import Trial
 from eligibility import (
     CriteriaResult,
     CriterionResult,
     TrialScore,
+    evaluate_criteria,
     match_trial,
     match_trials,
     rank_trials,
@@ -239,6 +241,56 @@ def test_match_trials_raises_if_a_trial_fails():
 
     with pytest.raises(RuntimeError, match="API down"):
         match_trials(NOTE, [make_trial("Has diabetes", "")], FailingLLM([], []))
+
+
+# --- evaluate_criteria: unparseable output ------------------------------------
+
+def parse_error():
+    """The error the structured-output parser raises for a result without criterion_id."""
+    try:
+        CriterionResult(reason="r", evidence=[], label="true")
+    except ValidationError as e:
+        return e
+
+
+class UnparseableLLM(FakeLLM):
+    """Fails to parse the first `failures` calls, then answers like FakeLLM."""
+
+    def __init__(self, failures: int, labels: list[str]):
+        super().__init__(inclusion=labels, exclusion=labels)
+        self.failures = failures
+
+    def invoke(self, prompt):
+        self.prompts.append(prompt)
+        if len(self.prompts) <= self.failures:
+            raise parse_error()
+        kind = "exclusion" if "Trial exclusion criteria:" in prompt else "inclusion"
+        return CriteriaResult(results=results(*self.labels[kind]))
+
+
+def test_unparseable_output_is_retried():
+    llm = UnparseableLLM(failures=1, labels=["true", "false"])
+    got = evaluate_criteria(["s0"], ["c0", "c1"], "inclusion", llm)
+    assert [r.label for r in got] == ["true", "false"]
+    assert len(llm.prompts) == 2
+    assert "did not match the required format" in llm.prompts[1]
+
+
+def test_unparseable_twice_falls_back_to_unknown_and_is_not_cached(tmp_path, monkeypatch):
+    import eligibility
+
+    monkeypatch.setattr(eligibility, "CRITERIA_CACHE_DIR", tmp_path)
+    llm = UnparseableLLM(failures=2, labels=["true", "true"])
+    got = evaluate_criteria(["s0"], ["c0", "c1"], "inclusion", llm, cache_model="m")
+    assert [(r.criterion_id, r.label) for r in got] == [(0, "unknown"), (1, "unknown")]
+    assert not list(tmp_path.rglob("*.json"))  # nothing cached, so the next run retries
+
+
+def test_match_trial_survives_unparseable_output():
+    llm = UnparseableLLM(failures=2, labels=["true"])
+    score = match_trial(NOTE, make_trial("Has diabetes", ""), llm)
+    assert score.decision == "eligible"           # unknown inclusion: eligible, penalized
+    assert score.score == pytest.approx(-0.05)
 
 
 # --- rank_trials -------------------------------------------------------------

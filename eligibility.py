@@ -7,8 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
+from langchain_core.exceptions import OutputParserException
 from nltk import sent_tokenize
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from config import CRITERIA_CACHE_DIR
 from data_loader import Trial
@@ -143,6 +144,9 @@ def evaluate_criteria(
 ) -> list[CriterionResult]:
     """Label every criterion of one kind in a single LLM call, retrying once if the output is invalid.
 
+    Invalid means wrong ids (validate_results) or output that doesn't parse at all (for example
+    a result without criterion_id). If the retry still doesn't parse, every criterion is labelled
+    unknown, so one bad answer doesn't stop a run. Invalid answers are never cached.
     With cache_model set, results are cached per model, keyed by a hash of the full prompt.
     """
     prompt = build_criteria_prompt(note, criteria, kind)
@@ -151,9 +155,17 @@ def evaluate_criteria(
         return CriteriaResult.model_validate_json(path.read_text()).results  # cache hit
 
     extractor = llm.with_structured_output(CriteriaResult)
-    response = extractor.invoke(prompt)
 
-    errors = validate_results(response.results, len(criteria), len(note))
+    def ask(text: str) -> tuple[list[CriterionResult] | None, list[str]]:
+        """One call: (results, errors). results is None if the output couldn't be parsed."""
+        try:
+            response = extractor.invoke(text)
+        except (ValidationError, OutputParserException) as e:
+            # e.g. a result without criterion_id: the parser fails before validate_results
+            return None, [f"The output did not match the required format: {_first_line(e)}"]
+        return response.results, validate_results(response.results, len(criteria), len(note))
+
+    results, errors = ask(prompt)
     if errors:
         logger.warning("Criteria output invalid on first try (%s): %s", kind, errors)
         # Each call is stateless: resend the full prompt, plus the errors and the rule to follow.
@@ -162,20 +174,39 @@ def evaluate_criteria(
             + "\n\nIMPORTANT: a previous answer to this task had these problems:\n"
             + "\n".join(f"- {e}" for e in errors)
             + f"\nReturn exactly one result for each criterion ID from 0 to {len(criteria) - 1}, "
+            + "each with criterion_id, reason, evidence and label, "
             + f"and only cite sentence IDs from 0 to {len(note) - 1}."
         )
-        response = extractor.invoke(retry_prompt)
-        errors = validate_results(response.results, len(criteria), len(note))
+        results, errors = ask(retry_prompt)
         if errors:
             logger.warning(
                 "Criteria output still invalid after retry (%s): %s", kind, errors
             )
 
+    if results is None:
+        # Two unparseable answers: don't crash the run, label every criterion unknown
+        logger.warning("Criteria output unparseable twice (%s): all %d criteria set to unknown",
+                       kind, len(criteria))
+        return unknown_results(criteria)
+
     if path and not errors:  # never cache an invalid answer, so the next run can retry it
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(CriteriaResult(results=response.results).model_dump_json())
+        path.write_text(CriteriaResult(results=results).model_dump_json())
 
-    return response.results
+    return results
+
+
+def unknown_results(criteria: list[str]) -> list[CriterionResult]:
+    """Fallback when the model's output can't be used: every criterion unknown, no evidence."""
+    return [CriterionResult(criterion_id=i, reason="Model output could not be parsed.",
+                            evidence=[], label="unknown")
+            for i in range(len(criteria))]
+
+
+def _first_line(error: Exception) -> str:
+    """A short error message for the retry prompt (Pydantic errors span several lines)."""
+    lines = str(error).strip().splitlines()
+    return " ".join(lines[:3])
 
 
 # --- Trial scoring -----------------------------------------------------------

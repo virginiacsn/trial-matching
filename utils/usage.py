@@ -30,14 +30,19 @@ def call_cost(model: str, input_tokens: int, output_tokens: int, prices: dict) -
 
 
 class LLMUsageTracker(BaseCallbackHandler):
-    """Callback that logs each LLM call (tokens, cost, running total) and keeps totals per model.
+    """Callback that keeps LLM totals per model and logs them.
 
-    Thread-safe: match_trials calls the model from several threads at once.
+    Each call is logged at DEBUG; every `log_every` calls, a progress line at INFO; a single
+    call costing more than `warn_cost_usd` is logged at WARNING. Thread-safe: match_trials
+    calls the model from several threads at once.
     """
 
-    def __init__(self, prices: dict[str, tuple[float, float]]):
+    def __init__(self, prices: dict[str, tuple[float, float]], log_every: int = 50,
+                 warn_cost_usd: float = 0.01):
         super().__init__()
         self.prices = prices
+        self.log_every = log_every
+        self.warn_cost_usd = warn_cost_usd
         self._lock = threading.Lock()
         self.reset()
 
@@ -75,8 +80,14 @@ class LLMUsageTracker(BaseCallbackHandler):
 
         cost_text = f"${cost:.5f}" if cost is not None else "cost unknown (no price)"
         run_text = f"${run_cost:.4f}" if run_cost is not None else "unknown"
-        logger.info("LLM call %s: %d in / %d out, %s | run total: %d calls, %s",
-                    model, input_tokens, output_tokens, cost_text, calls, run_text)
+        if cost is not None and cost > self.warn_cost_usd:
+            logger.warning("Expensive LLM call %s: %d in / %d out, %s (over $%s)",
+                           model, input_tokens, output_tokens, cost_text, self.warn_cost_usd)
+        else:
+            logger.debug("LLM call %s: %d in / %d out, %s | run total: %d calls, %s",
+                         model, input_tokens, output_tokens, cost_text, calls, run_text)
+        if calls % self.log_every == 0:
+            logger.info("LLM usage: %d calls, %s", calls, run_text)
 
     def _run_calls_and_cost(self) -> tuple[int, float | None]:
         calls = sum(t["calls"] for t in self.totals.values())

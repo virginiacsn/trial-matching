@@ -49,6 +49,8 @@ PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-opus-5-5": (4.00, 20.00),
 }
+LLM_LOG_EVERY = 50         # log a usage line (calls, cost so far) every this many LLM calls
+LLM_WARN_COST_USD = 0.05   # warn about any single call costing more (a Haiku criteria call is ~$0.0005)
 
 _usage_tracker = None
 
@@ -58,7 +60,7 @@ def get_usage_tracker():
     global _usage_tracker
     if _usage_tracker is None:
         from utils.usage import LLMUsageTracker  # imported here so config stays light
-        _usage_tracker = LLMUsageTracker(PRICES)
+        _usage_tracker = LLMUsageTracker(PRICES, LLM_LOG_EVERY, LLM_WARN_COST_USD)
     return _usage_tracker
 
 
