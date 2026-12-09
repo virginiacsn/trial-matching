@@ -36,3 +36,5 @@ docs/
 
 # Claude
 CLAUDE.md
+# Eval results (local only for now)
+evals/results/
