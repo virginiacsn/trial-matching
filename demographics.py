@@ -21,15 +21,24 @@ MAX_RETRIES = 3
 UNITS_PER_YEAR = {"year": 1, "month": 12, "week": 52, "day": 365, "hour": 8760, "minute": 525600}
 
 
+def to_years(number: float, unit: str) -> float | None:
+    """Convert an age in any unit ("years", "Months", "day", ...) to years. None if the unit is unknown.
+
+    Shared by trials (this module) and patients (keywords.py), so both use the same conversion.
+    """
+    unit = unit.lower().rstrip("s")
+    if unit not in UNITS_PER_YEAR:
+        return None
+    return round(float(number) / UNITS_PER_YEAR[unit], 2)
+
+
 def age_to_years(age, default):
     """Convert a ClinicalTrials.gov age such as "18 Years" or "6 Months" to years."""
     if not age:
         return default
-    number, unit = age.lower().split()
-    unit = unit.rstrip("s")
-    if unit not in UNITS_PER_YEAR:
-        return default
-    return round(float(number) / UNITS_PER_YEAR[unit], 2)
+    number, unit = age.split()
+    years = to_years(float(number), unit)
+    return default if years is None else years
 
 
 def load_trial_ids():

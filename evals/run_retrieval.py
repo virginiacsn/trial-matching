@@ -9,6 +9,7 @@ Run from the repo root:
     python -m evals.run_retrieval --retrievers bm25         # one retriever
     python -m evals.run_retrieval --split test --c 60
     python -m evals.run_retrieval --query keywords          # LLM keywords (paid on first run, then cached)
+    python -m evals.run_retrieval --filter-demographics     # drop trials outside the patient's age/sex
 """
 
 import argparse
@@ -16,7 +17,8 @@ import statistics
 import time
 
 from config import KEYWORD_MODEL, RETRIEVE_N, RRF_C
-from data_loader import load_patients, load_qrels, load_trials, patient_split
+from data_loader import (filter_by_demographics, load_demographics, load_patients, load_qrels,
+                         load_trials, patient_split)
 from evals.common import get_run_metadata, save_results
 from evals.metrics import k_for_recall, mean_over_patients, recall_at_k
 
@@ -110,7 +112,7 @@ def build_queries(query: str, notes: dict[str, str], keyword_model: str) -> dict
 
 
 def run(split: str, retriever_names: list[str], n: int, c: int, query: str = "raw_note",
-        keyword_model: str = KEYWORD_MODEL) -> dict:
+        keyword_model: str = KEYWORD_MODEL, filter_demographics: bool = False) -> dict:
     from retrieval import retrieve
 
     trials = load_trials()
@@ -133,6 +135,18 @@ def run(split: str, retriever_names: list[str], n: int, c: int, query: str = "ra
         print(f"retrieved {i}/{len(patient_ids)}", end="\r")
     print(f"Retrieved {len(patient_ids)} patients in {time.time() - start:.0f}s")
 
+    # Age and sex come from the same LLM extraction as the keywords (cached; paid on first run)
+    if filter_demographics:
+        from keywords import get_cached_keywords
+
+        extracted = get_cached_keywords({pid: patients[pid] for pid in patient_ids}, keyword_model)
+        demographics = load_demographics()
+        rankings = {
+            pid: filter_by_demographics(ranking, demographics,
+                                        extracted[pid].age_years, extracted[pid].sex)
+            for pid, ranking in rankings.items()
+        }
+
     result = evaluate_retrieval(rankings, qrels)
     median_k = result["summary"]["k_for_recall"]["median"]
     result["summary"]["k_for_recall"]["median_share_of_corpus"] = (
@@ -143,7 +157,8 @@ def run(split: str, retriever_names: list[str], n: int, c: int, query: str = "ra
         **get_run_metadata(),
         "split": split,
         "query": query,
-        "keyword_model": keyword_model if query != "raw_note" else None,
+        "keyword_model": keyword_model if query != "raw_note" or filter_demographics else None,
+        "filter_demographics": filter_demographics,
         "mean_queries_per_patient": sum(len(q) for q in queries.values()) / len(queries),
         "retrievers": retriever_names,
         "n": n,
@@ -156,7 +171,8 @@ def run(split: str, retriever_names: list[str], n: int, c: int, query: str = "ra
 
 def print_summary(results: dict):
     summary = results["summary"]
-    print(f"\n== Retrieval: {results['query']} with {', '.join(results['retrievers'])} "
+    filtered = " + age/sex filter" if results["filter_demographics"] else ""
+    print(f"\n== Retrieval: {results['query']}{filtered} with {', '.join(results['retrievers'])} "
           f"on {results['split']} "
           f"({results['n_patients']} patients, {len(results['skipped'])} skipped) ==")
     for key, value in summary.items():
@@ -179,6 +195,8 @@ if __name__ == "__main__":
     parser.add_argument("--query", choices=QUERY_TYPES, default="raw_note",
                         help="What to search with (keywords/summary call the LLM if not cached)")
     parser.add_argument("--keyword-model", default=KEYWORD_MODEL)
+    parser.add_argument("--filter-demographics", action="store_true",
+                        help="Drop trials outside the patient's age/sex (extracts them with the LLM)")
     args = parser.parse_args()
 
     names = [name.strip() for name in args.retrievers.split(",")]
@@ -186,6 +204,7 @@ if __name__ == "__main__":
     if unknown:
         parser.error(f"unknown retriever(s): {', '.join(sorted(unknown))}")
 
-    results = run(args.split, names, args.n, args.c, args.query, args.keyword_model)
+    results = run(args.split, names, args.n, args.c, args.query, args.keyword_model,
+                  args.filter_demographics)
     print_summary(results)
     save_results(results, prefix="retrieval")

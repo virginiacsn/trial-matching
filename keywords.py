@@ -3,25 +3,41 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from config import KEYWORD_CACHE_DIR, KEYWORD_MODEL, get_llm
+from demographics import to_years
 from prompts import get_patient_prompt
 
 
 # --- Data model --------------------------------------------------------------
 
 class PatientKeywords(BaseModel):
-    """A patient summary plus ranked search keywords, as returned by the model."""
+    """A patient summary, ranked search keywords, and age and sex, as returned by the model."""
     summary: str = Field(description="Summary of medical status of the patient, 2-3 sentences.")
     keywords: list[str] = Field(description="List of unique keywords. Maximum 20. Order from most to least relevant.")
+    age: float | None = Field(None, description="Patient age as stated, in age_unit. Null if not stated.")
+    age_unit: Literal["years", "months", "weeks", "days"] | None = Field(
+        None, description="Unit of age, as stated (e.g. 'months' for a 3-month-old). Null if age is null."
+    )
+    sex: Literal["FEMALE", "MALE"] | None = Field(
+        None, description="Patient sex (woman, girl, mother -> FEMALE; man, boy, father -> MALE). Null if not stated."
+    )
 
     @field_validator("keywords")
     @classmethod
     def clean(cls, kws: list[str]) -> list[str]:
         """Clean the keywords whenever a PatientKeywords is created (model output or cache)."""
         return clean_keywords(kws)
+
+    @property
+    def age_years(self) -> float | None:
+        """Age in years, the unit of the trial demographics. None if unknown: then don't filter on age."""
+        if self.age is None:
+            return None
+        return to_years(self.age, self.age_unit or "years")
 
 
 def clean_keywords(kws: list[str], max_n: int = 20) -> list[str]:

@@ -1,12 +1,14 @@
 """Loaders for the SIGIR trial-matching data: trials, patients, relevance labels and the dev/test split."""
 
+from typing import Literal
+
 from pydantic import BaseModel
 import json, csv
 from collections import defaultdict
 import re
 import random
 
-from config import CORPUS_PATH, QUERIES_PATH, QRELS_PATH
+from config import CORPUS_PATH, DEMOGRAPHICS_PATH, QUERIES_PATH, QRELS_PATH
 
 SEED = 42
 DEV_FRACTION = 0.31   # ≈ 18 of 58 patients, per docs/plan.md
@@ -55,6 +57,54 @@ def load_trials() -> dict[str, Trial]:
             trials[tid] = trial
     return trials
             
+
+# --- Trial age and sex eligibility ------------------------------------------
+
+class TrialDemographics(BaseModel):
+    """Age (in years) and sex eligibility of one trial, from ClinicalTrials.gov (demographics.py).
+
+    No minimum age is stored as 0 and no maximum as 999, so every trial has both bounds.
+    """
+    min_age: float
+    max_age: float
+    sex: Literal["ALL", "FEMALE", "MALE"]
+
+    def allows(self, age: float | None, sex: str | None) -> bool:
+        """Whether a patient passes the trial's age and sex limits. Bounds are inclusive.
+
+        Unknown age or sex (None) never excludes: the filter only removes trials the patient
+        is known to fall outside of.
+        """
+        if age is not None and not (self.min_age <= age <= self.max_age):
+            return False
+        if sex is not None and self.sex != "ALL" and self.sex != sex:
+            return False
+        return True
+
+
+def load_demographics() -> dict[str, TrialDemographics]:
+    """Load the age and sex limits of each trial, keyed by trial ID."""
+    demographics = {}
+    with open(DEMOGRAPHICS_PATH, "r") as f:
+        for line in f:
+            record = json.loads(line)
+            demographics[record["id"]] = TrialDemographics(
+                min_age=record["min_age"], max_age=record["max_age"], sex=record["sex"]
+            )
+    return demographics
+
+
+def filter_by_demographics(
+    trial_ids: list[str], demographics: dict[str, TrialDemographics],
+    age: float | None, sex: str | None,
+) -> list[str]:
+    """Keep the trials whose age and sex limits allow the patient, order kept.
+
+    Trials missing from demographics are kept: no data is not a reason to exclude.
+    """
+    return [tid for tid in trial_ids
+            if tid not in demographics or demographics[tid].allows(age, sex)]
+
 
 # --- Patients and relevance labels -------------------------------------------
 

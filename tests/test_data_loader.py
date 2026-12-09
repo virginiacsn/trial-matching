@@ -1,6 +1,7 @@
 import pytest
 
-from data_loader import load_qrels, load_trials, patient_split
+from data_loader import (TrialDemographics, filter_by_demographics, load_demographics,
+                         load_qrels, load_trials, patient_split)
 
 
 # --- Trial field cleaning (on real corpus trials) ----------------------------
@@ -39,3 +40,41 @@ def test_split_is_disjoint_complete_and_reproducible():
     assert not set(dev) & set(test)
     assert len(dev) + len(test) == len(load_qrels())
     assert (dev, test) == patient_split()
+
+
+# --- Trial demographics and the age/sex filter -------------------------------
+
+ADULT_WOMEN = TrialDemographics(min_age=18, max_age=55, sex="FEMALE")
+
+
+@pytest.mark.parametrize("age, sex, allowed", [
+    (18, "FEMALE", True),      # bounds are inclusive
+    (55, "FEMALE", True),
+    (17.9, "FEMALE", False),
+    (55.1, "FEMALE", False),
+    (30, "MALE", False),       # single-sex trial
+    (None, "FEMALE", True),    # unknown age: no age filter
+    (30, None, True),          # unknown sex: no sex filter
+    (None, None, True),
+])
+def test_trial_allows(age, sex, allowed):
+    assert ADULT_WOMEN.allows(age, sex) is allowed
+
+
+def test_trial_for_all_sexes_allows_either():
+    trial = TrialDemographics(min_age=0, max_age=999, sex="ALL")
+    assert trial.allows(40, "MALE") and trial.allows(40, "FEMALE")
+
+
+def test_infant_age_in_years_against_a_months_limit():
+    # A trial for 0-6 months is stored as 0-0.5 years; a 3-month-old is 0.25 years
+    assert TrialDemographics(min_age=0, max_age=0.5, sex="ALL").allows(0.25, None)
+
+
+def test_filter_keeps_order_and_unknown_trials():
+    demographics = {"A": ADULT_WOMEN, "B": TrialDemographics(min_age=0, max_age=999, sex="ALL")}
+    assert filter_by_demographics(["B", "X", "A"], demographics, 30, "MALE") == ["B", "X"]
+
+
+def test_demographics_cover_the_corpus(trials):
+    assert set(load_demographics()) == set(trials)
