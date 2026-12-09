@@ -246,9 +246,9 @@ def test_match_trials_raises_if_a_trial_fails():
 # --- evaluate_criteria: unparseable output ------------------------------------
 
 def parse_error():
-    """The error the structured-output parser raises for a result without criterion_id."""
+    """The error the structured-output parser raises for a result without a label."""
     try:
-        CriterionResult(reason="r", evidence=[], label="true")
+        CriterionResult(criterion_id=0, reason="r", evidence=[])
     except ValidationError as e:
         return e
 
@@ -266,6 +266,29 @@ class UnparseableLLM(FakeLLM):
             raise parse_error()
         kind = "exclusion" if "Trial exclusion criteria:" in prompt else "inclusion"
         return CriteriaResult(results=results(*self.labels[kind]))
+
+
+def test_missing_criterion_ids_are_filled_from_position():
+    from eligibility import fill_missing_ids
+
+    got = fill_missing_ids([
+        CriterionResult(criterion_id=0, reason="r", evidence=[], label="true"),
+        CriterionResult(reason="r", evidence=[], label="false"),
+        CriterionResult(reason="r", evidence=[], label="unknown"),
+    ])
+    assert [r.criterion_id for r in got] == [0, 1, 2]
+    assert [r.label for r in got] == ["true", "false", "unknown"]
+
+
+def test_given_wrong_ids_are_kept_so_validation_still_catches_them():
+    from eligibility import fill_missing_ids
+
+    got = fill_missing_ids([
+        CriterionResult(criterion_id=5, reason="r", evidence=[], label="true"),
+        CriterionResult(reason="r", evidence=[], label="true"),
+    ])
+    assert [r.criterion_id for r in got] == [5, 1]
+    assert validate_results(got, n_criteria=2, n_sentences=1)  # 0 missing, 5 not an id
 
 
 def test_unparseable_output_is_retried():

@@ -9,7 +9,7 @@ from typing import Literal
 
 from langchain_core.exceptions import OutputParserException
 from nltk import sent_tokenize
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from config import CRITERIA_CACHE_DIR
 from data_loader import Trial
@@ -23,17 +23,35 @@ logger = logging.getLogger(__name__)
 CriterionLabel = Literal["true", "false", "unknown", "not applicable"]
 
 
+# The class docstrings and field descriptions are sent to the model as the tool schema.
+# Field order matters: the model writes the reason before the label.
 class CriterionResult(BaseModel):
-    """The model's verdict on one criterion. Field order matters: the model writes reason before label."""
-    criterion_id: int
-    reason: str  # 1-2 sentences; written before the label
-    evidence: list[int]  # patient sentence ids
+    """The evaluation of one criterion."""
+    # Optional because the model sometimes leaves it out after the first result; a missing
+    # id is filled in from the result's position (fill_missing_ids).
+    criterion_id: int | None = Field(
+        None, description="ID of the criterion, from the numbered criteria list."
+    )
+    reason: str = Field(description="Reasoning about this criterion, in 1-2 sentences.")
+    evidence: list[int] = Field(
+        description="IDs of the patient note sentences used as evidence; empty if none."
+    )
     label: CriterionLabel
 
 
 class CriteriaResult(BaseModel):
-    """All criterion verdicts from one LLM call (one trial, inclusion or exclusion)."""
+    """One evaluation for every criterion in the list, in order, each with its criterion_id."""
     results: list[CriterionResult]
+
+
+def fill_missing_ids(results: list[CriterionResult]) -> list[CriterionResult]:
+    """Give a result with no criterion_id the id of its position in the list.
+
+    Results that have an id keep it, so wrong or duplicate ids are still caught by
+    validate_results.
+    """
+    return [r if r.criterion_id is not None else r.model_copy(update={"criterion_id": i})
+            for i, r in enumerate(results)]
 
 
 class TrialScore(BaseModel):
@@ -145,7 +163,7 @@ def evaluate_criteria(
     """Label every criterion of one kind in a single LLM call, retrying once if the output is invalid.
 
     Invalid means wrong ids (validate_results) or output that doesn't parse at all (for example
-    a result without criterion_id). If the retry still doesn't parse, every criterion is labelled
+    a result without a label). A missing criterion_id is filled in from the position. If the retry still doesn't parse, every criterion is labelled
     unknown, so one bad answer doesn't stop a run. Invalid answers are never cached.
     With cache_model set, results are cached per model, keyed by a hash of the full prompt.
     """
@@ -161,9 +179,10 @@ def evaluate_criteria(
         try:
             response = extractor.invoke(text)
         except (ValidationError, OutputParserException) as e:
-            # e.g. a result without criterion_id: the parser fails before validate_results
+            # e.g. a result without a label: the parser fails before validate_results
             return None, [f"The output did not match the required format: {_first_line(e)}"]
-        return response.results, validate_results(response.results, len(criteria), len(note))
+        results = fill_missing_ids(response.results)
+        return results, validate_results(results, len(criteria), len(note))
 
     results, errors = ask(prompt)
     if errors:
