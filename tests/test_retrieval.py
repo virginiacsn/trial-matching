@@ -3,13 +3,28 @@ import pytest
 
 import retrieval
 from data_loader import Trial
-from retrieval import BM25Retriever, fuse, get_medcpt_input, load_or_encode_trials, retrieve
+from retrieval import (
+    BM25Retriever,
+    fuse,
+    get_medcpt_input,
+    load_or_encode_trials,
+    retrieve,
+)
 
 
-def make_trial(tid: str, title: str = "", diseases=(), inclusion: str = "", summary: str = "") -> Trial:
+def make_trial(
+    tid: str, title: str = "", diseases=(), inclusion: str = "", summary: str = ""
+) -> Trial:
     return Trial(
-        id=tid, title=title, summary=summary, diseases=list(diseases), drugs=[],
-        phase=None, enrollment=None, inclusion=inclusion, exclusion="",
+        id=tid,
+        title=title,
+        summary=summary,
+        diseases=list(diseases),
+        drugs=[],
+        phase=None,
+        enrollment=None,
+        inclusion=inclusion,
+        exclusion="",
     )
 
 
@@ -30,6 +45,7 @@ class OtherFakeRetriever(FakeRetriever):
 
 
 # fuse
+
 
 def test_fuse_score_matches_hand_calculation():
     ranked = {"a": [["T1"], ["T2", "T1"]]}
@@ -62,6 +78,7 @@ def test_fuse_empty_input():
 
 # retrieve
 
+
 def test_retrieve_fuses_and_keeps_top_k():
     a = FakeRetriever({"x": ["T1", "T2", "T3"], "y": ["T2", "T4"]})
     b = OtherFakeRetriever({"x": ["T2", "T1"], "y": ["T4", "T5"]})
@@ -76,6 +93,7 @@ def test_retrieve_calls_every_keyword_with_n():
 
 
 # BM25Retriever
+
 
 def test_bm25_ranks_matching_trial_first():
     trials = {
@@ -102,6 +120,7 @@ def test_bm25_returns_n_ids():
 
 
 # MedCPT helpers (no model is loaded)
+
 
 def test_get_medcpt_input_is_title_body_pair():
     tr = make_trial("A", title="T", summary="S", inclusion="I")

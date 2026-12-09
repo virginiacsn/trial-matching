@@ -98,7 +98,10 @@ def judged_only(ranking: list[str], qrels: dict[str, int]) -> list[str]:
     """
     return [tid for tid in ranking if tid in qrels]
 
-def mean_over_patients(values: dict[str, float | None]) -> tuple[float | None, list[str]]:
+
+def mean_over_patients(
+    values: dict[str, float | None],
+) -> tuple[float | None, list[str]]:
     """Mean of a metric over patients, skipping None (patients with no relevant trials).
 
     Returns (mean, skipped patient ids). The mean is None if every patient was skipped.

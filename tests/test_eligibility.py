@@ -9,7 +9,9 @@ from eligibility import (
 )
 
 
-def result(criterion_id: int, label: str, evidence: list[int] | None = None) -> CriterionResult:
+def result(
+    criterion_id: int, label: str, evidence: list[int] | None = None
+) -> CriterionResult:
     return CriterionResult(
         criterion_id=criterion_id, reason="r", evidence=evidence or [], label=label
     )
@@ -21,8 +23,12 @@ def results(*labels: str) -> list[CriterionResult]:
 
 # --- split_criteria ---------------------------------------------------------
 
+
 def test_split_on_blank_lines_and_strip():
-    assert split_criteria("  Age > 18 \n\nType 2 diabetes\n") == ["Age > 18", "Type 2 diabetes"]
+    assert split_criteria("  Age > 18 \n\nType 2 diabetes\n") == [
+        "Age > 18",
+        "Type 2 diabetes",
+    ]
 
 
 def test_split_keeps_single_newlines_inside_a_criterion():
@@ -41,6 +47,7 @@ def test_split_empty_text():
 
 
 # --- score_trial ------------------------------------------------------------
+
 
 def test_all_inclusion_met_no_exclusion_text():
     assert score_trial(results("true", "true"), []) == ("eligible", 1.0)
@@ -78,6 +85,7 @@ def test_unknown_exclusion_does_not_exclude():
 
 # --- validate_results -------------------------------------------------------
 
+
 def test_valid_results_have_no_errors():
     assert validate_results([result(0, "true", [0, 1]), result(1, "false")], 2, 2) == []
 
@@ -98,11 +106,14 @@ def test_duplicate_criterion():
 
 
 def test_evidence_out_of_range():
-    errors = validate_results([result(0, "true", [0, 3]), result(1, "true", [-1])], 2, 2)
+    errors = validate_results(
+        [result(0, "true", [0, 3]), result(1, "true", [-1])], 2, 2
+    )
     assert len(errors) == 1 and "out of range" in errors[0]
 
 
 # --- match_trial (with a fake LLM, no API calls) -----------------------------
+
 
 class FakeLLM:
     """Stands in for a chat model: records each prompt and returns fixed labels per kind."""
@@ -122,8 +133,15 @@ class FakeLLM:
 
 def make_trial(inclusion: str, exclusion: str) -> Trial:
     return Trial(
-        id="NCT0", title="t", summary="s", diseases=[], drugs=[], phase=None,
-        enrollment=None, inclusion=inclusion, exclusion=exclusion,
+        id="NCT0",
+        title="t",
+        summary="s",
+        diseases=[],
+        drugs=[],
+        phase=None,
+        enrollment=None,
+        inclusion=inclusion,
+        exclusion=exclusion,
     )
 
 
