@@ -14,7 +14,7 @@ from pathlib import Path
 from langchain_core.messages import HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
 
-from config import JUDGE_MODEL, MODEL
+from config import JUDGE_MODEL, MODEL, get_usage_tracker
 from data_loader import load_trials
 from evals.common import get_run_metadata, save_results
 from main import get_graph, llm, system_prompt
@@ -177,5 +177,6 @@ if __name__ == "__main__":
         "passed": sum(r["passed"] for r in records),
         "total": len(records),
         "suites": summary,
+        "llm": get_usage_tracker().summary(),
         "cases": records,
     })

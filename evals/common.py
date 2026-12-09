@@ -17,7 +17,7 @@ PACKAGE_DIR = EVALS_DIR.parent
 LOG_DIR = PACKAGE_DIR / "logs"
 RUN_JOURNAL = LOG_DIR / "runs.jsonl"
 # The journal is a quick view of what ran; settings and metrics stay in the results file
-JOURNAL_KEYS = ("git_commit", "git_dirty", "split", "query")
+JOURNAL_KEYS = ("git_commit", "git_dirty", "split", "query", "llm")
 
 
 # --- Run metadata and saving -------------------------------------------------
@@ -65,7 +65,8 @@ def get_command() -> str:
 
 
 def log_run(results: dict, results_path: Path, journal: Path | None = None) -> dict:
-    """Append one line to logs/runs.jsonl: time, command, results file, commit, split and query.
+    """Append one line to logs/runs.jsonl: time, command, results file, commit, split, query
+    and LLM usage (calls, tokens and cost per model; empty if the run made no LLM calls).
 
     Only the JOURNAL_KEYS present in results are copied (the app suites have no split or
     query); everything else is in the results file. Returns the entry written.

@@ -42,6 +42,26 @@ MAX_CONTEXT_TOKENS = 60000             # conversation history kept before trimmi
 KEYWORD_MODEL = "claude-haiku-5-5"
 CRITERIA_MODEL = "claude-haiku-5-5"
 
+# USD per million tokens (input, output), for the cost of each call in the logs.
+# A model with no price here is logged with "cost unknown".
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+}
+
+_usage_tracker = None
+
+
+def get_usage_tracker():
+    """The one LLMUsageTracker shared by every model from get_llm (created on first use)."""
+    global _usage_tracker
+    if _usage_tracker is None:
+        from utils.usage import LLMUsageTracker  # imported here so config stays light
+        _usage_tracker = LLMUsageTracker(PRICES)
+    return _usage_tracker
+
+
 def get_llm(model_id: str):
     """Return a LangChain chat model from an id like "claude-haiku-5-5" or "openai:gpt-4o-mini".
 
@@ -52,12 +72,14 @@ def get_llm(model_id: str):
 
     provider, _, name = model_id.rpartition(":")
     provider = provider or "anthropic"
+    callbacks = [get_usage_tracker()]  # every call is logged with its tokens and cost
     if provider == "anthropic":
-        return init_chat_model(name, model_provider="anthropic")
+        return init_chat_model(name, model_provider="anthropic", callbacks=callbacks)
     if provider == "openai":
         # The gateway authenticates with its own header, not the OpenAI api_key
         return init_chat_model(name, model_provider="openai", base_url=GATEWAY_URL,
-                               api_key="any value", default_headers={"x-api-key": API_GATEWAY_KEY})
+                               api_key="any value", default_headers={"x-api-key": API_GATEWAY_KEY},
+                               callbacks=callbacks)
     raise ValueError(f"Unknown provider {provider!r} in model id {model_id!r}: use 'anthropic:' or 'openai:'")
 
 

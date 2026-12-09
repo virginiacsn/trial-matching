@@ -16,7 +16,7 @@ import argparse
 import statistics
 import time
 
-from config import KEYWORD_MODEL, RETRIEVE_N, RRF_C
+from config import KEYWORD_MODEL, RETRIEVE_N, RRF_C, get_usage_tracker
 from data_loader import (filter_by_demographics, load_demographics, load_patients, load_qrels,
                          load_trials, patient_split)
 from evals.common import get_run_metadata, save_results
@@ -209,4 +209,4 @@ if __name__ == "__main__":
     results = run(args.split, names, args.n, args.c, args.query, args.keyword_model,
                   args.filter_demographics)
     print_summary(results)
-    save_results(results, prefix="retrieval")
+    save_results({**results, "llm": get_usage_tracker().summary()}, prefix="retrieval")
