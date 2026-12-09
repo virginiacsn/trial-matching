@@ -3,6 +3,7 @@
 import collections
 import hashlib
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from nltk import sent_tokenize
@@ -184,3 +185,16 @@ def match_trial(note: str, trial: Trial, llm, cache_model: str | None = None) ->
 
     decision, score = score_trial(inc_eval, exc_eval)
     return TrialScore(trial_id=trial.id, decision=decision, score=score)
+
+
+def match_trials(
+    note: str, trials: list[Trial], llm, cache_model: str | None = None, max_workers: int = 10
+) -> list[TrialScore]:
+    """Run match_trial on many trials at once, in threads. Results are in the same order as trials.
+
+    Threads suit this work: each call mostly waits on the API, which releases the GIL. The two
+    calls within one trial stay sequential, since the exclusion call depends on the inclusion one.
+    An exception in any trial is raised here, when its result is collected.
+    """
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        return list(executor.map(lambda trial: match_trial(note, trial, llm, cache_model), trials))

@@ -1,8 +1,11 @@
+import pytest
+
 from data_loader import Trial
 from eligibility import (
     CriteriaResult,
     CriterionResult,
     match_trial,
+    match_trials,
     score_trial,
     split_criteria,
     validate_results,
@@ -172,3 +175,29 @@ def test_match_trial_without_exclusion_text():
 
     assert len(llm.prompts) == 1
     assert (score.trial_id, score.decision, score.score) == ("NCT0", "eligible", 1.0)
+
+
+# --- match_trials (parallel) -------------------------------------------------
+
+def test_match_trials_same_results_and_order_as_a_loop():
+    trials = [
+        make_trial("Has diabetes", "Is pregnant").model_copy(update={"id": f"NCT{i}"})
+        for i in range(5)
+    ]
+    expected = [match_trial(NOTE, t, FakeLLM(["true"], ["false"])) for t in trials]
+
+    llm = FakeLLM(inclusion=["true"], exclusion=["false"])
+    got = match_trials(NOTE, trials, llm, max_workers=3)
+
+    assert got == expected                                  # same scores, input order kept
+    assert [s.trial_id for s in got] == [f"NCT{i}" for i in range(5)]
+    assert len(llm.prompts) == 10                           # 2 calls per trial, none lost
+
+
+def test_match_trials_raises_if_a_trial_fails():
+    class FailingLLM(FakeLLM):
+        def invoke(self, prompt):
+            raise RuntimeError("API down")
+
+    with pytest.raises(RuntimeError, match="API down"):
+        match_trials(NOTE, [make_trial("Has diabetes", "")], FailingLLM([], []))
