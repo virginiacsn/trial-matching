@@ -5,7 +5,9 @@ from eligibility import (
     CriteriaResult,
     CriterionResult,
     match_trial,
+    TrialScore,
     match_trials,
+    rank_trials,
     score_trial,
     split_criteria,
     validate_results,
@@ -201,3 +203,61 @@ def test_match_trials_raises_if_a_trial_fails():
 
     with pytest.raises(RuntimeError, match="API down"):
         match_trials(NOTE, [make_trial("Has diabetes", "")], FailingLLM([], []))
+
+
+# --- rank_trials -------------------------------------------------------------
+
+def eligible(trial_id: str, score: float) -> TrialScore:
+    return TrialScore(trial_id=trial_id, decision="eligible", score=score)
+
+
+def ineligible(trial_id: str) -> TrialScore:
+    return TrialScore(trial_id=trial_id, decision="ineligible", score=0.0)
+
+
+def test_rank_higher_score_moves_ahead_of_retrieval_order():
+    got = rank_trials(["a", "b", "c"], [eligible("a", 0.2), eligible("b", 0.5), eligible("c", 0.9)])
+    assert got == ["c", "b", "a"]
+
+
+def test_rank_equal_scores_keep_retrieval_order():
+    got = rank_trials(["a", "b", "c"], [eligible("c", 0.5), eligible("a", 0.5), eligible("b", 0.5)])
+    assert got == ["a", "b", "c"]
+
+
+def test_rank_unscored_trials_follow_eligible_in_retrieval_order():
+    got = rank_trials(["a", "b", "c", "d"], [eligible("b", 0.5)])
+    assert got == ["b", "a", "c", "d"]
+
+
+def test_rank_ineligible_go_last_behind_unscored():
+    got = rank_trials(["a", "b", "c", "d"], [ineligible("a"), eligible("b", 0.1)])
+    assert got == ["b", "c", "d", "a"]
+
+
+def test_rank_ineligible_keep_retrieval_order():
+    got = rank_trials(["a", "b", "c"], [ineligible("c"), ineligible("a"), eligible("b", 0.0)])
+    assert got == ["b", "a", "c"]
+
+
+def test_rank_eligible_with_zero_score_still_ahead_of_unscored():
+    # An eligible trial with only "not applicable" criteria scores 0.0 but was checked.
+    got = rank_trials(["a", "b"], [eligible("b", 0.0)])
+    assert got == ["b", "a"]
+
+
+def test_rank_negative_score_still_eligible_group():
+    # Many unknowns can push the score below 0 (0.05 penalty each).
+    got = rank_trials(["a", "b", "c"], [eligible("b", -0.1), eligible("c", 0.3)])
+    assert got == ["c", "b", "a"]
+
+
+def test_rank_keeps_every_retrieved_trial_once():
+    ids = [f"NCT{i}" for i in range(20)]
+    scores = [eligible(ids[i], i / 10) for i in range(0, 10, 2)] + [ineligible(ids[i]) for i in range(1, 10, 2)]
+    got = rank_trials(ids, scores)
+    assert sorted(got) == sorted(ids)
+
+
+def test_rank_no_scores_is_retrieval_order():
+    assert rank_trials(["a", "b", "c"], []) == ["a", "b", "c"]

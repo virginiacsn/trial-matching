@@ -169,6 +169,26 @@ def score_trial(
     return decision, score
 
 
+def rank_trials(retrieved_ids: list[str], scores: list[TrialScore]) -> list[str]:
+    """Final ranking of every retrieved trial, from criterion scores and retrieval order.
+
+    Three groups: eligible trials by score (highest first), then trials that were not
+    scored (beyond the top K), then ineligible trials. Within a group, and for equal
+    scores, retrieval order is kept: sorted() is stable and retrieved_ids is in that order.
+    """
+    by_id = {s.trial_id: s for s in scores}
+
+    def key(trial_id: str) -> tuple[int, float]:
+        s = by_id.get(trial_id)
+        if s is None:
+            return (1, 0.0)
+        if s.decision == "eligible":
+            return (0, -s.score)
+        return (2, 0.0)
+
+    return sorted(retrieved_ids, key=key)
+
+
 def match_trial(note: str, trial: Trial, llm, cache_model: str | None = None) -> TrialScore:
     """Evaluate one trial for one patient: inclusion call, exclusion call if still needed, then score."""
     inclusion = split_criteria(trial.inclusion)
