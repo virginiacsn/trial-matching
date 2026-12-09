@@ -8,22 +8,18 @@ Run from the repo root:
 import hashlib
 import json
 import re
-import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path
-
 
 from langchain_core.messages import HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
 
 from config import JUDGE_MODEL, MODEL
 from data_loader import load_trials
+from evals.common import get_run_metadata, save_results
 from main import get_graph, llm, system_prompt
 
 EVALS_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = EVALS_DIR / "results"
-PACKAGE_DIR = EVALS_DIR.parent
 NCT_PATTERN = re.compile(r"NCT\d{8}", re.IGNORECASE)
 graph = get_graph()
 
@@ -154,40 +150,6 @@ def run_suite(name):
     return records
 
 
-# --- Run metadata and saving -------------------------------------------------
-
-def git(*args):
-    """Run a git command in the repo; return its output, or None if git fails."""
-    try:
-        return subprocess.run(["git", *args], cwd=PACKAGE_DIR, capture_output=True,
-                              text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return None
-
-
-def get_run_metadata():
-    """What was tested: code version, models, prompt and data, so runs can be compared."""
-    # Dirty = uncommitted changes in this package; saved results files don't count
-    status = git("status", "--porcelain", "--", ".", ":(exclude)evals/results")
-    return {
-        "git_commit": git("rev-parse", "--short", "HEAD"),
-        "git_dirty": bool(status) if status is not None else None,
-        "model": MODEL,
-        "judge_model": JUDGE_MODEL,
-        "prompt_sha": hashlib.sha256(system_prompt.encode()).hexdigest()[:12],
-        "n_trials_in_db": len(load_trials()),
-    }
-
-
-def save_results(results):
-    """Save the results of a run to evals/results/eval_<date>_<time>.json."""
-    RESULTS_DIR.mkdir(exist_ok=True)
-    path = RESULTS_DIR / f"eval_{datetime.now():%Y-%m-%d_%H%M%S}.json"
-    with open(path, "w") as f:
-        json.dump(results, f, indent=2, default=str)
-    print(f"\nResults saved to {path}")
-
-
 if __name__ == "__main__":
     suite_names = sys.argv[1:] or list(SUITES)
     unknown = [s for s in suite_names if s not in SUITES]
@@ -200,9 +162,16 @@ if __name__ == "__main__":
                "total": sum(r["suite"] == name for r in records)}
         for name in suite_names
     }
-    save_results({
-        "date": datetime.now().isoformat(timespec="seconds"),
+    metadata = {
         **get_run_metadata(),
+        "model": MODEL,
+        "judge_model": JUDGE_MODEL,
+        "prompt_sha": hashlib.sha256(system_prompt.encode()).hexdigest()[:12],
+        "n_trials_in_db": len(load_trials()),
+    }
+
+    save_results({
+        **metadata,
         "passed": sum(r["passed"] for r in records),
         "total": len(records),
         "suites": summary,
