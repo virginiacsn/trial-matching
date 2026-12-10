@@ -54,11 +54,23 @@ def fill_missing_ids(results: list[CriterionResult]) -> list[CriterionResult]:
             for i, r in enumerate(results)]
 
 
+class CriterionJudgment(BaseModel):
+    """One criterion's text with the model's label and reason, for showing to the user."""
+    criterion: str
+    label: CriterionLabel
+    reason: str
+
+
 class TrialScore(BaseModel):
-    """Final verdict for one trial: eligible trials are ranked by score, ineligible ones after them."""
+    """Final verdict for one trial: eligible trials are ranked by score, ineligible ones after them.
+
+    exclusion is empty if an inclusion criterion failed, since that call is then skipped.
+    """
     trial_id: str
     decision: Literal["eligible", "ineligible"]
     score: float
+    inclusion: list[CriterionJudgment] = []
+    exclusion: list[CriterionJudgment] = []
 
 
 # --- Text preparation --------------------------------------------------------
@@ -280,6 +292,26 @@ def rank_trials(retrieved_ids: list[str], scores: list[TrialScore]) -> list[str]
     return sorted(retrieved_ids, key=key)
 
 
+def judge_criteria(
+    criteria: list[str], results: list[CriterionResult]
+) -> list[CriterionJudgment]:
+    """Pair each criterion's text with its result, matched by id.
+
+    evaluate_criteria can return results with wrong ids (still invalid after the retry): ids that
+    don't exist are ignored, and a criterion with no result is unknown.
+    """
+    by_id = {r.criterion_id: r for r in results}
+    judgments = []
+    for i, criterion in enumerate(criteria):
+        r = by_id.get(i)
+        judgments.append(CriterionJudgment(
+            criterion=criterion,
+            label=r.label if r else "unknown",
+            reason=r.reason if r else "Not evaluated.",
+        ))
+    return judgments
+
+
 def match_trial(note: str, trial: Trial, llm, cache_model: str | None = None) -> TrialScore:
     """Evaluate one trial for one patient: inclusion call, exclusion call if still needed, then score."""
     inclusion = split_criteria(trial.inclusion)
@@ -295,7 +327,13 @@ def match_trial(note: str, trial: Trial, llm, cache_model: str | None = None) ->
         exc_eval = evaluate_criteria(note_sentences, exclusion, "exclusion", llm, cache_model)
 
     decision, score = score_trial(inc_eval, exc_eval)
-    return TrialScore(trial_id=trial.id, decision=decision, score=score)
+    return TrialScore(
+        trial_id=trial.id,
+        decision=decision,
+        score=score,
+        inclusion=judge_criteria(inclusion, inc_eval) if inc_eval else [],
+        exclusion=judge_criteria(exclusion, exc_eval) if exc_eval else [],
+    )
 
 
 def estimate_calls(note: str, trial: Trial, cache_model: str | None) -> int:

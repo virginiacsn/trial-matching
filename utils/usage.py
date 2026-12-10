@@ -94,6 +94,11 @@ class LLMUsageTracker(BaseCallbackHandler):
         costs = [t["cost_usd"] for t in self.totals.values()]
         return calls, None if None in costs else sum(costs)
 
+    def run_total(self) -> tuple[int, float | None]:
+        """Calls and cost in USD so far, over all models. The cost is None if any price is unknown."""
+        with self._lock:
+            return self._run_calls_and_cost()
+
     def summary(self) -> dict:
         """Totals per model, for results files and the run journal. Empty if no calls were made."""
         with self._lock:

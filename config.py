@@ -87,6 +87,7 @@ def get_llm(model_id: str):
 
 # ClinicalTrials.gov
 CTGOV_API_URL = "https://clinicaltrials.gov/api/v2/studies"
+CTGOV_TIMEOUT_SECONDS = 15
 
 # Retrieval and tools
 RETRIEVE_N = 1000      # trials taken from each ranked list before fusion

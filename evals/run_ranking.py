@@ -164,7 +164,7 @@ def run(split: str, k: int, retriever_names: list[str], n: int, c: int, keyword_
         patient_scores = match_trials(notes[pid], top, llm, cache_model=criteria_model,
                                       max_workers=max_workers)
         final[pid] = rank_trials(retrieved[pid], patient_scores)
-        scores[pid] = [s.model_dump() for s in patient_scores]
+        scores[pid] = [s.model_dump(exclude={"inclusion", "exclusion"}) for s in patient_scores]
         print(f"matched {i}/{len(patient_ids)} ({time.time() - start:.0f}s)", end="\r")
     print(f"Matched {len(patient_ids)} patients in {time.time() - start:.0f}s")
 

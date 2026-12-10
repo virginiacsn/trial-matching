@@ -1,12 +1,11 @@
-from main import get_graph
-from langchain_core.messages import HumanMessage, AIMessage
-from langchain_core.messages.utils import filter_messages
+import time
+
+from config import get_usage_tracker
+from main import build_messages, get_graph
 
 import warnings
 warnings.filterwarnings("ignore", message=".*HTTP_422_UNPROCESSABLE_ENTITY.*")
 import gradio as gr
-
-from prompts import SYSTEM_PROMPT_REPLY
 
 from utils.logger import get_logger
 
@@ -14,36 +13,37 @@ _logs = get_logger(__name__)
 
 graph = get_graph()
 
+# Tool arguments that are safe to log: the others can hold the patient's description
+LOGGED_ARGS = ("n_results", "trial_id")
+
+
+def format_turn(tool_calls: list[dict], calls: int, cost: float | None, seconds: float) -> str:
+    """The log line for one chat turn: tools called, LLM calls, cost and time. No patient details."""
+    tools = []
+    for call in tool_calls:
+        args = ", ".join(f"{name}={call['args'][name]}" for name in LOGGED_ARGS if name in call["args"])
+        tools.append(f"{call['name']}({args})")
+    cost_text = f"${cost:.4f}" if cost is not None else "cost unknown"
+    return f"App turn: tools=[{', '.join(tools)}] | {calls} calls, {cost_text} | {seconds:.1f}s"
+
+
 def clinical_chat(message: str, history: list[dict]) -> str:
-    langchain_messages = []
-    for msg in history:
-        if msg['role'] == 'user':
-            langchain_messages.append(HumanMessage(content=msg['content']))
-        elif msg['role'] == 'assistant':
-            if SYSTEM_PROMPT_REPLY in str(msg['content']):
-                langchain_messages[-1].name = "off_topic"
-                langchain_messages.append(AIMessage(content=msg['content'], name="off_topic"))
-            else:
-                langchain_messages.append(AIMessage(content=msg['content']))
-    langchain_messages.append(HumanMessage(content=message))
+    messages = build_messages(message, history)
 
-    filtered = filter_messages(
-        langchain_messages,
-        exclude_names=["off_topic"]
-    )
+    # The tracker counts since the app started, so this turn is the difference
+    tracker = get_usage_tracker()
+    calls_before, cost_before = tracker.run_total()
+    start = time.time()
+    response = graph.invoke({"messages": messages})
+    seconds = time.time() - start
+    calls_after, cost_after = tracker.run_total()
 
-    state = {"messages": filtered}
-    response = graph.invoke(state)
-    llm_message = response['messages'][len(response['messages']) - 1].content
+    cost = None if cost_before is None or cost_after is None else cost_after - cost_before
+    new_messages = response['messages'][len(messages):]
+    tool_calls = [call for msg in new_messages for call in getattr(msg, "tool_calls", None) or []]
+    _logs.info(format_turn(tool_calls, calls_after - calls_before, cost, seconds))
 
-    _logs.debug(f"HumanMessage: {message}")
-    new_messages = response['messages'][len(filtered):]
-    for msg in new_messages:
-        for tool_call in getattr(msg, "tool_calls", None) or []:
-            _logs.debug(f"ToolCall: {tool_call['name']} args={tool_call['args']}")
-    _logs.debug(f"AIMessage: {llm_message}")
-
-    return llm_message
+    return response['messages'][-1].text  # not .content, which can also hold thinking blocks
 
 chat = gr.ChatInterface(
     fn=clinical_chat
