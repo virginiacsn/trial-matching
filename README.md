@@ -1,58 +1,53 @@
 # trial-matching
 
-An LLM-powered assistant that matches patients to clinical trials. Given a free-text patient description, it retrieves relevant trials from a collection of 3,621 and assesses the patient against each trial's inclusion and exclusion criteria.
+An LLM-powered assistant that matches patients to clinical trials. Given a free-text patient description, it retrieves relevant trials from a collection of 3,621 and checks the patient against each trial's inclusion and exclusion criteria.
 
-The system pairs a LangGraph agent with a hybrid retrieval and criterion-level matching pipeline, based on the [TrialGPT](https://doi.org/10.1038/s41467-024-53081-z) architecture [1] and evaluated on the SIGIR 2016 patient–trial benchmark [4].
+It combines a chat agent with a pipeline that searches for trials and checks their criteria one by one. The design is based on [TrialGPT](https://doi.org/10.1038/s41467-024-53081-z) [1], and it is evaluated on the SIGIR 2016 patient–trial benchmark [4].
 
 > Research prototype, not intended for clinical use. It runs on a fixed benchmark collection; real-world use would require a database of current trials.
 
-## Technical highlights
+## Key features
 
-| Area                      | Implementation                                                                      | Technologies                                     |
+| Area                      | Implementation                                                                      | Tools and methods                                |
 | ------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
-| **Agent orchestration**   | Tool-calling agent for trial search and lookup, with multi-turn conversation        | LangGraph, LangChain, Claude, Gradio             |
-| **Information retrieval** | Hybrid lexical and dense retrieval with weighted rank fusion                        | BM25, MedCPT, PyTorch, Hugging Face Transformers |
-| **Structured LLM output** | Schema-validated extraction and criterion labels, with automatic retry and fallback | Pydantic                                         |
-| **Evaluation**            | Retrieval and ranking metrics (Recall@K, nDCG, MRR), ablations, held-out test split | NumPy, SIGIR 2016 benchmark                      |
-| **Safety**                | Guardrail suite covering prompt injection, medical advice and hallucinated trials   | Rule-based checks, LLM-as-judge                  |
-| **Engineering**           | Concurrent inference, response caching, token and cost tracking, unit tests         | pytest, uv                                       |
+| **LLM agent**             | Chat assistant that decides when to search for trials or look one up                | LangGraph, LangChain, Claude, Gradio             |
+| **Search**                | Hybrid keyword and semantic search                                                  | BM25, MedCPT, PyTorch, Hugging Face Transformers |
+| **Structured LLM output** | LLM answers are checked against a fixed format, and retried if invalid              | Pydantic                                         |
+| **Evaluation**            | Search and ranking quality measured against expert labels, with a separate test set | Recall@K, nDCG, MRR                              |
+| **Safety**                | Tests for prompt injection, medical advice and made-up trials                       | Automatic checks, LLM as judge                   |
+| **Engineering**           | Parallel LLM calls, caching, cost tracking and unit tests                           | pytest, uv                                       |
 
-## Architecture
+## Design
+
+A LangGraph agent handles the conversation and has two tools: one runs the matching pipeline below, and the other retrieves a trial's current status, sites and study design from the ClinicalTrials.gov API.
 
 ```
 patient description
    │
-   ├─ 1. Extraction   LLM generates ranked search keywords, age and sex
-   ├─ 2. Retrieval    BM25 + MedCPT per keyword, combined with rank fusion
-   ├─ 3. Filtering    trials outside the patient's age and sex are removed
-   ├─ 4. Matching     LLM labels each criterion: true / false / unknown / not applicable
-   └─ 5. Ranking      deterministic score computed from the labels
+   ├─ 1. Keyword extraction    LLM
+   ├─ 2. Hybrid retrieval      BM25 + MedCPT, reciprocal rank fusion
+   ├─ 3. Age and sex filter    structured trial data
+   ├─ 4. Criterion matching    LLM, parallel calls
+   └─ 5. Scoring and ranking   rule-based
    │
-ranked trials with criterion-level assessment
+eligible trials, with criterion-level explanations
 ```
 
-The agent exposes the pipeline as a tool, alongside a second tool that retrieves current trial status, sites and study design from the ClinicalTrials.gov API.
-
-## Design decisions
-
-| Decision                            | Rationale                                                                                            | Reference |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------- | --------- |
-| Keyword-based queries               | Clinical notes often describe symptoms without naming the condition, which limits direct retrieval   | [1]       |
-| Hybrid retrieval                    | BM25 captures exact terminology; MedCPT, trained on PubMed search logs, captures semantic similarity | [1, 2]    |
-| Weighted reciprocal rank fusion     | Combines rankings without score calibration and prioritizes the primary condition                    | [1, 3]    |
-| Criterion-level matching            | Produces interpretable decisions, with a rationale for each label                                    | [1]       |
-| Explicit "unknown" label            | Separates missing information from failed criteria                                                   | [1]       |
-| Deterministic scoring and rendering | Keeps ranking logic and output format reproducible, independent of the LLM                           | –         |
+1. **Keyword extraction:** an LLM converts the description into up to 20 search keywords, ordered by relevance, and extracts the patient's age and sex.
+2. **Hybrid retrieval:** each keyword is searched with BM25, for exact terms, and MedCPT [2], a biomedical embedding model, for semantic similarity. Reciprocal rank fusion [3] merges the results, giving more weight to the most relevant keywords.
+3. **Age and sex filter:** trials the patient is too young, too old or the wrong sex for are removed before any further LLM calls.
+4. **Criterion matching:** for each of the top 10 trials, an LLM labels the inclusion and exclusion criteria as true, false, unknown or not applicable, with a reason for each.
+5. **Scoring and ranking:** trials with a failed inclusion criterion or a met exclusion criterion are ruled out. The rest are ranked by the share of inclusion criteria met, with a penalty for unknowns.
 
 ## Evaluation
 
 Each component is evaluated separately:
 
-- **Retrieval:** Recall@K across query types, retrievers and fusion settings.
-- **Ranking:** nDCG@10, P@10 and MRR against expert relevance labels, compared with a retrieval-only baseline.
-- **Assistant behavior:** guardrail cases assessed with rule-based checks and an LLM judge.
+- **Search:** how many of the relevant trials are found (Recall@K), comparing different queries and search methods.
+- **Ranking:** how well the final order agrees with expert labels (nDCG@10, P@10, MRR), compared with search alone.
+- **Assistant behavior:** test cases for safe and on-topic replies, graded with automatic checks and an LLM judge.
 
-Patients are divided into development and held-out test sets, stratified by year.
+Some patients are used for development, and the rest are kept aside for a final test.
 
 ```bash
 uv run python -m evals.run_retrieval
@@ -70,7 +65,7 @@ uv run python -m nltk.downloader punkt_tab
 uv run python app.py
 ```
 
-Trial embeddings are computed and cached on the first search. Sample queries are available in [`example_queries.md`](example_queries.md).
+The first search is slower, because the app has to process all the trials once. Sample queries are available in [`example_queries.md`](example_queries.md).
 
 To run the unit tests, which make no API calls:
 
@@ -80,19 +75,19 @@ uv run pytest
 
 ## Project structure
 
-| Module                              | Description                                |
-| ----------------------------------- | ------------------------------------------ |
-| `app.py`, `main.py`, `tools.py`     | Chat interface, agent graph and tools      |
-| `keywords.py`                       | Patient keyword and demographic extraction |
-| `retrieval.py`                      | BM25 and MedCPT retrieval, rank fusion     |
-| `eligibility.py`                    | Criterion matching, scoring and ranking    |
-| `prompts.py`                        | Prompt templates                           |
-| `data_loader.py`, `demographics.py` | Dataset loading and demographic filtering  |
-| `evals/`, `tests/`                  | Evaluation suites and unit tests           |
+| Module                              | Description                                         |
+| ----------------------------------- | --------------------------------------------------- |
+| `app.py`, `main.py`, `tools.py`     | Chat interface, agent and its tools                 |
+| `keywords.py`                       | Extracts keywords, age and sex from the description |
+| `retrieval.py`                      | Searches for trials with BM25 and MedCPT            |
+| `eligibility.py`                    | Checks criteria, then scores and ranks trials       |
+| `prompts.py`                        | Prompts                                             |
+| `data_loader.py`, `demographics.py` | Loads the data and filters by age and sex           |
+| `evals/`, `tests/`                  | Evaluations and unit tests                          |
 
 ## Limitations
 
-- Criterion labels are LLM-generated and require confirmation by the trial team.
+- The LLM can label criteria incorrectly, so eligibility must be confirmed with the trial team.
 - The benchmark contains trials registered before about 2016, most of which are no longer recruiting. Matching patients to open trials would require replacing it with a current collection, such as one built from the ClinicalTrials.gov API and refreshed regularly.
 
 ## Data and attribution
