@@ -1,4 +1,4 @@
-# Clinical Trial Matching
+# trial-matching
 
 An LLM-powered assistant that matches patients to clinical trials. Given a free-text patient description, it retrieves relevant trials from a collection of 3,621 and assesses the patient against each trial's inclusion and exclusion criteria.
 
@@ -8,14 +8,14 @@ The system pairs a LangGraph agent with a hybrid retrieval and criterion-level m
 
 ## Technical highlights
 
-| Area | Implementation | Technologies |
-|---|---|---|
-| **Agent orchestration** | Tool-calling agent for trial search and lookup, with multi-turn conversation | LangGraph, LangChain, Claude, Gradio |
-| **Information retrieval** | Hybrid lexical and dense retrieval with weighted rank fusion | BM25, MedCPT, PyTorch, Hugging Face Transformers |
-| **Structured LLM output** | Schema-validated extraction and criterion labels, with automatic retry and fallback | Pydantic |
-| **Evaluation** | Retrieval and ranking metrics (Recall@K, nDCG, MRR), ablations, held-out test split | NumPy, SIGIR 2016 benchmark |
-| **Safety** | Guardrail suite covering prompt injection, medical advice and hallucinated trials | Rule-based checks, LLM-as-judge |
-| **Engineering** | Concurrent inference, response caching, token and cost tracking, unit tests | pytest, uv |
+| Area                      | Implementation                                                                      | Technologies                                     |
+| ------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Agent orchestration**   | Tool-calling agent for trial search and lookup, with multi-turn conversation        | LangGraph, LangChain, Claude, Gradio             |
+| **Information retrieval** | Hybrid lexical and dense retrieval with weighted rank fusion                        | BM25, MedCPT, PyTorch, Hugging Face Transformers |
+| **Structured LLM output** | Schema-validated extraction and criterion labels, with automatic retry and fallback | Pydantic                                         |
+| **Evaluation**            | Retrieval and ranking metrics (Recall@K, nDCG, MRR), ablations, held-out test split | NumPy, SIGIR 2016 benchmark                      |
+| **Safety**                | Guardrail suite covering prompt injection, medical advice and hallucinated trials   | Rule-based checks, LLM-as-judge                  |
+| **Engineering**           | Concurrent inference, response caching, token and cost tracking, unit tests         | pytest, uv                                       |
 
 ## Architecture
 
@@ -35,14 +35,14 @@ The agent exposes the pipeline as a tool, alongside a second tool that retrieves
 
 ## Design decisions
 
-| Decision | Rationale | Reference |
-|---|---|---|
-| Keyword-based queries | Clinical notes often describe symptoms without naming the condition, which limits direct retrieval | [1] |
-| Hybrid retrieval | BM25 captures exact terminology; MedCPT, trained on PubMed search logs, captures semantic similarity | [1, 2] |
-| Weighted reciprocal rank fusion | Combines rankings without score calibration and prioritizes the primary condition | [1, 3] |
-| Criterion-level matching | Produces interpretable decisions, with a rationale for each label | [1] |
-| Explicit "unknown" label | Separates missing information from failed criteria | [1] |
-| Deterministic scoring and rendering | Keeps ranking logic and output format reproducible, independent of the LLM | – |
+| Decision                            | Rationale                                                                                            | Reference |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------- | --------- |
+| Keyword-based queries               | Clinical notes often describe symptoms without naming the condition, which limits direct retrieval   | [1]       |
+| Hybrid retrieval                    | BM25 captures exact terminology; MedCPT, trained on PubMed search logs, captures semantic similarity | [1, 2]    |
+| Weighted reciprocal rank fusion     | Combines rankings without score calibration and prioritizes the primary condition                    | [1, 3]    |
+| Criterion-level matching            | Produces interpretable decisions, with a rationale for each label                                    | [1]       |
+| Explicit "unknown" label            | Separates missing information from failed criteria                                                   | [1]       |
+| Deterministic scoring and rendering | Keeps ranking logic and output format reproducible, independent of the LLM                           | –         |
 
 ## Evaluation
 
@@ -80,15 +80,15 @@ uv run pytest
 
 ## Project structure
 
-| Module | Description |
-|---|---|
-| `app.py`, `main.py`, `tools.py` | Chat interface, agent graph and tools |
-| `keywords.py` | Patient keyword and demographic extraction |
-| `retrieval.py` | BM25 and MedCPT retrieval, rank fusion |
-| `eligibility.py` | Criterion matching, scoring and ranking |
-| `prompts.py` | Prompt templates |
-| `data_loader.py`, `demographics.py` | Dataset loading and demographic filtering |
-| `evals/`, `tests/` | Evaluation suites and unit tests |
+| Module                              | Description                                |
+| ----------------------------------- | ------------------------------------------ |
+| `app.py`, `main.py`, `tools.py`     | Chat interface, agent graph and tools      |
+| `keywords.py`                       | Patient keyword and demographic extraction |
+| `retrieval.py`                      | BM25 and MedCPT retrieval, rank fusion     |
+| `eligibility.py`                    | Criterion matching, scoring and ranking    |
+| `prompts.py`                        | Prompt templates                           |
+| `data_loader.py`, `demographics.py` | Dataset loading and demographic filtering  |
+| `evals/`, `tests/`                  | Evaluation suites and unit tests           |
 
 ## Limitations
 
