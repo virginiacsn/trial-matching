@@ -8,7 +8,7 @@ Paste a patient note or description. The assistant extracts the patient's age, s
 
 ### Patient descriptions
 
-Patients 1 and 2 are from the [SIGIR 2016](https://doi.org/10.1145/2911451.2914672) test collection. Patients 3 and 4 are from the [TREC](https://www.trec-cds.org/) 2016 Clinical Decision Support Track and 2022 Clinical Trials Track.
+Patients 1 to 3 are from the [SIGIR 2016](https://doi.org/10.1145/2911451.2914672) test collection ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). Patient 4 is from the [TREC](https://www.trec-cds.org/) 2022 Clinical Trials Track.
 
 **Patient 1**
 
@@ -25,7 +25,7 @@ A 72-year-old man complains of increasing calf pain when walking uphill. The sym
 **Patient 3**
 
 ```
-A 52 year-old woman with chronic obstructive pulmonary disease and breast cancer who presented to an outside hospital with shortness of breath and back pain for several weeks. Had been seen by primary care provider for the back pain and treated with pain medications. Subsequently developed rash that was thought to be zoster. In the last few days, oxygen requirement increased and she had cough, fevers and sore throat. Noted oxygen saturation of 79% with ambulation at home. At outside hospital she was diagnosed with "multi-focal pneumonia." In the process of obtaining a computerized tomography scan, contrast infiltrated her arm with skin blistering and swelling. She was treated with ceftriaxone and transferred to current hospital.
+A 46-year-old woman presents  with a 9 month history of weight loss (20 lb), sweating, insomnia and diarrhea. She reports to have been eating more than normal and that her heart sometimes races for no reason. On physical examination her hands are warm and sweaty, her pulse is irregular at 110bpm and there is hyperreflexia and mild exophthalmia.
 ```
 
 **Patient 4**

@@ -95,6 +95,12 @@ uv run pytest
 - Criterion labels are LLM-generated and require confirmation by the trial team.
 - The benchmark contains trials registered before about 2016, most of which are no longer recruiting. Matching patients to open trials would require replacing it with a current collection, such as one built from the ClinicalTrials.gov API and refreshed regularly.
 
+## Data and attribution
+
+- **Benchmark:** patient descriptions, trials and relevance labels in `data/sigir/` come from the SIGIR 2016 collection by Koopman and Zuccon [4] ([CSIRO dataset](https://data.csiro.au/collection/csiro:17152), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), as preprocessed by the TrialGPT authors [1]. This repository adds trial age and sex limits, and cached keywords and criterion labels generated from the collection. These additions are shared under the same license.
+- **Trial records:** the source is [ClinicalTrials.gov](https://clinicaltrials.gov). The trial text is a historical snapshot and may differ from the current records.
+- **Prompts:** keyword extraction and criterion matching prompts are adapted from [TrialGPT](https://github.com/ncbi-nlp/TrialGPT) [1].
+
 ## References
 
 1. Jin et al. (2024). [Matching patients to clinical trials with large language models](https://doi.org/10.1038/s41467-024-53081-z) (TrialGPT). _Nature Communications_ 15, 9074. [Code and preprocessed data](https://github.com/ncbi-nlp/TrialGPT).
