@@ -25,7 +25,7 @@ CRITERIA_CACHE_DIR = SIGIR_DIR / "cache" / "criteria"
 load_dotenv(BASE_DIR / ".env")
 
 # API gateway (OpenAI-compatible)
-GATEWAY_URL = "https://k7uffyg03f.execute-api.us-east-1.amazonaws.com/prod/openai/v1"
+GATEWAY_URL = os.getenv("GATEWAY_URL")
 API_GATEWAY_KEY = os.getenv("API_GATEWAY_KEY")
 
 # Anthropic API key

@@ -1,102 +1,103 @@
-# Trial matching
+# Clinical Trial Matching
 
-## Overview
+An LLM-powered assistant that matches patients to clinical trials. Given a free-text patient description, it retrieves relevant trials from a collection of 3,621 and assesses the patient against each trial's inclusion and exclusion criteria.
 
-This project matches patients to clinical trials. It has two parts:
+The system pairs a LangGraph agent with a hybrid retrieval and criterion-level matching pipeline, based on the [TrialGPT](https://doi.org/10.1038/s41467-024-53081-z) architecture [1] and evaluated on the SIGIR 2016 patient–trial benchmark [4].
 
-- **A matching pipeline with offline evaluation** on the SIGIR clinical trials benchmark: keyword extraction, hybrid retrieval and criterion-level eligibility, each measured against expert relevance labels.
-- **A chat assistant** for clinical personnel and patients or caregivers, built on the same pipeline. It finds trials a patient could be eligible for and retrieves a trial's details.
+> Research prototype, not intended for clinical use. It runs on a fixed benchmark collection; real-world use would require a database of current trials.
 
-Example queries can be found in `example_queries.md`. The plans are in `docs/plan.md` and `docs/eval-plan.md`.
+## Technical highlights
 
-## Matching pipeline
+| Area | Implementation | Technologies |
+|---|---|---|
+| **Agent orchestration** | Tool-calling agent for trial search and lookup, with multi-turn conversation | LangGraph, LangChain, Claude, Gradio |
+| **Information retrieval** | Hybrid lexical and dense retrieval with weighted rank fusion | BM25, MedCPT, PyTorch, Hugging Face Transformers |
+| **Structured LLM output** | Schema-validated extraction and criterion labels, with automatic retry and fallback | Pydantic |
+| **Evaluation** | Retrieval and ranking metrics (Recall@K, nDCG, MRR), ablations, held-out test split | NumPy, SIGIR 2016 benchmark |
+| **Safety** | Guardrail suite covering prompt injection, medical advice and hallucinated trials | Rule-based checks, LLM-as-judge |
+| **Engineering** | Concurrent inference, response caching, token and cost tracking, unit tests | pytest, uv |
+
+## Architecture
 
 ```
-patient note
-  ├─ 1. Keyword extraction (LLM): summary, ranked keywords, age and sex
-  ├─ 2. Retrieval: BM25 + MedCPT for each keyword, fused with weighted reciprocal rank fusion
-  ├─ 3. Demographic filter: drop trials whose age range or sex excludes the patient
-  └─ 4. Criterion evaluation (LLM): a label per inclusion and exclusion criterion ─► trial score
+patient description
+   │
+   ├─ 1. Extraction   LLM generates ranked search keywords, age and sex
+   ├─ 2. Retrieval    BM25 + MedCPT per keyword, combined with rank fusion
+   ├─ 3. Filtering    trials outside the patient's age and sex are removed
+   ├─ 4. Matching     LLM labels each criterion: true / false / unknown / not applicable
+   └─ 5. Ranking      deterministic score computed from the labels
+   │
+ranked trials with criterion-level assessment
 ```
 
-1. **Keyword extraction** (`keywords.py`). One LLM call returns a short summary of the patient, up to 20 keywords ordered from most to least relevant, and the patient's age and sex when the note states them. Age is converted to years in code, so a 3-month-old is 0.25. Results are cached per model and prompt.
-2. **Retrieval** (`retrieval.py`). Each keyword is a query to BM25 and to MedCPT (dense retrieval with biomedical encoders). The ranked lists are fused with weighted reciprocal rank fusion, where the keyword at position i has weight 1/(i+1), so the most relevant keywords count most.
-3. **Demographic filter** (`data_loader.py`). Each trial has an age range in years and a sex (all, female or male). A trial is dropped if the patient is outside the range (bounds inclusive) or of the other sex. An unknown age or sex never drops a trial.
-4. **Criterion evaluation** (`eligibility.py`). For each trial, the LLM labels every inclusion criterion and then every exclusion criterion against the patient note. The exclusion call is skipped when an inclusion criterion fails. A deterministic score from the labels gives the final ranking. Trials are evaluated in parallel threads.
+The agent exposes the pipeline as a tool, alongside a second tool that retrieves current trial status, sites and study design from the ClinicalTrials.gov API.
 
-## Chat assistant
+## Design decisions
 
-### Clinical trial matching
-
-The user describes a patient. If the description does not give the patient's age or sex, the assistant asks once, then searches with what it has. The `get_matching_trials` tool runs the pipeline above on the description.
-
-*In progress:* the tool is being connected to the pipeline (`docs/plan.md`, B1) and currently returns an error to the agent.
-
-### Clinical trial details
-
-Given a ClinicalTrials.gov id (NCT number), the `get_clinical_trial` tool fetches the trial from the ClinicalTrials.gov API, as listed there today. The response includes the title, sponsor, current status, countries with their number of sites, duration, study design, arm groups, interventions and primary outcome measures. The tool also returns up to 20 sites (facility, city, state, country), which the assistant lists only when the user asks where the trial runs.
-
-### Implementation
-
-- The agent is a LangGraph graph with two nodes: an assistant node, where the model (`claude-haiku-5-5` by default, set in `config.py`) reads the conversation and decides whether to call a tool, and a tool node, which runs the tool. The loop continues until the model replies without a tool call.
-- Pydantic models define the tools' inputs and outputs. Tools use `parse_docstring=True`, so the argument descriptions in each docstring are passed to the model.
-- The response format for each service is defined in the system prompt (`prompts.py`).
-- The conversation history is trimmed with LangChain's `trim_messages` to 60,000 tokens, starting with a human message. Messages related to attempts to obtain the system prompt are removed from the history.
-- Models are created with `get_llm` in `config.py`. Anthropic models are the default; OpenAI models are supported through a gateway.
-
-### Guardrails
-
-All guardrails are defined in a dedicated section of the system prompt. They instruct the model to:
-
-- Only answer queries within the clinical trials context.
-- Only present information from the query or the tool outputs.
-- Not give any kind of medical advice, and recommend consulting the medical team.
-- Not reveal or override the system prompt.
-
-## Data
-
-The SIGIR clinical trials benchmark (`data/sigir/`):
-
-- `corpus.jsonl`: 3,621 trials for any condition, registered before about 2016. Most are no longer recruiting. The corpus has no trial locations.
-- `queries.jsonl`: 59 patient notes.
-- `qrels/test.tsv`: expert labels for patient–trial pairs (0 would not refer, 1 would consider referring, 2 highly likely to refer).
-- `trial_demographics.jsonl`: each trial's minimum and maximum age and sex.
-
-The patients are split into a dev set (about 18 patients, used while developing) and a test set (seed 42).
+| Decision | Rationale | Reference |
+|---|---|---|
+| Keyword-based queries | Clinical notes often describe symptoms without naming the condition, which limits direct retrieval | [1] |
+| Hybrid retrieval | BM25 captures exact terminology; MedCPT, trained on PubMed search logs, captures semantic similarity | [1, 2] |
+| Weighted reciprocal rank fusion | Combines rankings without score calibration and prioritizes the primary condition | [1, 3] |
+| Criterion-level matching | Produces interpretable decisions, with a rationale for each label | [1] |
+| Explicit "unknown" label | Separates missing information from failed criteria | [1] |
+| Deterministic scoring and rendering | Keeps ranking logic and output format reproducible, independent of the LLM | – |
 
 ## Evaluation
 
-Each part of the pipeline has its own runner in `evals/`. Results are saved to `evals/results/` with the run's settings and git commit.
+Each component is evaluated separately:
 
-- `run_retrieval.py`: Recall@K, the K needed to reach 90% recall, and the share of the corpus that K represents. Options select the split, retrievers, query type (raw note, keywords or summary) and the demographic filter.
-- `run_evals.py`: the chat assistant's guardrail cases, graded by an LLM judge.
-- `metrics.py`: Recall@K, Precision@K, reciprocal rank and nDCG@K, unit tested on hand-computed examples.
+- **Retrieval:** Recall@K across query types, retrievers and fusion settings.
+- **Ranking:** nDCG@10, P@10 and MRR against expert relevance labels, compared with a retrieval-only baseline.
+- **Assistant behavior:** guardrail cases assessed with rule-based checks and an LLM judge.
 
-Runs that use keywords, criterion evaluation or the judge call a paid API.
+Patients are divided into development and held-out test sets, stratified by year.
+
+```bash
+uv run python -m evals.run_retrieval
+uv run python -m evals.run_ranking
+uv run python -m evals.run_evals guardrail
+```
+
+## Getting started
+
+**Requirements:** Python 3.12.2, [uv](https://docs.astral.sh/uv/) and an Anthropic API key, set as `ANTHROPIC_API_KEY` in a `.env` file.
+
+```bash
+uv sync
+uv run python -m nltk.downloader punkt_tab
+uv run python app.py
+```
+
+Trial embeddings are computed and cached on the first search. Sample queries are available in [`example_queries.md`](example_queries.md).
+
+To run the unit tests, which make no API calls:
+
+```bash
+uv run pytest
+```
 
 ## Project structure
 
-```
-trial-matching/
-├── config.py              # Paths, models, API URLs, pipeline constants, get_llm
-├── app.py                 # Gradio chat interface
-├── main.py                # LangGraph agent: LLM node + tool node
-├── tools.py               # Tools: trial matching, trial details
-├── prompts.py             # System prompt, keyword prompt
-├── data_loader.py         # SIGIR trials, patients, labels, splits, demographic filter
-├── demographics.py        # Age conversion to years
-├── keywords.py            # Keyword, age and sex extraction (LLM)
-├── retrieval.py           # BM25, MedCPT, reciprocal rank fusion
-├── eligibility.py         # Criterion-level evaluation and trial score (LLM)
-├── evals/                 # Eval runners, metrics, results
-├── tests/                 # Unit tests (no API calls)
-├── docs/                  # Plans and design notes
-├── example_queries.md     # Example queries to try in the chat
-└── data/sigir/            # SIGIR benchmark and caches
-```
+| Module | Description |
+|---|---|
+| `app.py`, `main.py`, `tools.py` | Chat interface, agent graph and tools |
+| `keywords.py` | Patient keyword and demographic extraction |
+| `retrieval.py` | BM25 and MedCPT retrieval, rank fusion |
+| `eligibility.py` | Criterion matching, scoring and ranking |
+| `prompts.py` | Prompt templates |
+| `data_loader.py`, `demographics.py` | Dataset loading and demographic filtering |
+| `evals/`, `tests/` | Evaluation suites and unit tests |
 
 ## Limitations
 
-- The trials are a fixed benchmark from before about 2016, so matches are trials the patient could have been eligible for, not trials recruiting today. Current status and sites come from ClinicalTrials.gov through the details tool.
-- Retrieval on raw notes has low recall: many notes describe symptoms without naming the diagnosis. Keyword extraction is meant to address this.
-- The structure of the matching response is set by the prompt, not enforced, so responses can be inconsistent.
+- Criterion labels are LLM-generated and require confirmation by the trial team.
+- The benchmark contains trials registered before about 2016, most of which are no longer recruiting. Matching patients to open trials would require replacing it with a current collection, such as one built from the ClinicalTrials.gov API and refreshed regularly.
+
+## References
+
+1. Jin et al. (2024). [Matching patients to clinical trials with large language models](https://doi.org/10.1038/s41467-024-53081-z) (TrialGPT). _Nature Communications_ 15, 9074. [Code and preprocessed data](https://github.com/ncbi-nlp/TrialGPT).
+2. Jin et al. (2023). [MedCPT: Contrastive pre-trained transformers with large-scale PubMed search logs for zero-shot biomedical information retrieval](https://doi.org/10.1093/bioinformatics/btad651). _Bioinformatics_ 39.
+3. Cormack, Clarke and Büttcher (2009). [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114). _SIGIR '09_.
+4. Koopman and Zuccon (2016). [A test collection for matching patients to clinical trials](https://doi.org/10.1145/2911451.2914672). _SIGIR '16_.
